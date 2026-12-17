@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>S9 Universal Script Runner | ゼロエラー停止・全Executor対応</title>
+  <title>S9 Script Visual Previewer | 起動時のUI・機能を視覚化</title>
   <style>
     :root {
       --bg: #0c0f17;
@@ -15,24 +15,24 @@
       --red: #e63048;
       --green: #38d996;
       --amber: #ffbe5c;
-      --border: rgba(255, 255, 255, 0.1);
+      --border: rgba(255, 255, 255, 0.12);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body {
       background:
-        radial-gradient(circle at 10% 8%, rgba(28, 120, 255, 0.18), transparent 38%),
-        radial-gradient(circle at 90% 90%, rgba(230, 48, 72, 0.18), transparent 38%),
+        radial-gradient(circle at 12% 10%, rgba(28, 120, 255, 0.2), transparent 40%),
+        radial-gradient(circle at 88% 90%, rgba(230, 48, 72, 0.2), transparent 40%),
         var(--bg);
       color: var(--text);
       min-height: 100vh;
-      padding: 16px 14px 48px;
+      padding: 16px 14px 56px;
     }
-    .wrap { max-width: 860px; margin: 0 auto; display: grid; gap: 14px; }
+    .wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 14px; }
     header {
       background: linear-gradient(135deg, var(--blue), var(--red));
       border-radius: 14px;
-      padding: 15px 18px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      padding: 16px 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     }
     header h1 { font-size: 18px; font-weight: 800; }
     header p { font-size: 12px; opacity: 0.92; margin-top: 3px; }
@@ -43,7 +43,7 @@
       border-radius: 14px;
       padding: 14px;
     }
-    .input-meta {
+    .meta-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -53,11 +53,9 @@
       font-size: 11px;
       color: var(--muted);
     }
-    .size-warn { color: var(--amber); font-weight: 700; }
-
     textarea {
       width: 100%;
-      height: 215px;
+      height: 195px;
       background: #0b0e15;
       color: #dbe7ff;
       border: 1px solid var(--border);
@@ -80,961 +78,527 @@
       font-weight: 700;
       color: #fff;
       cursor: pointer;
-      transition: transform 0.08s;
+      transition: transform 0.08s, opacity 0.15s;
     }
     button:active { transform: scale(0.97); }
-    .btn-run { background: linear-gradient(135deg, var(--blue), var(--red)); flex: 1; min-width: 150px; }
+    .btn-main { background: linear-gradient(135deg, var(--blue), var(--red)); flex: 1; min-width: 160px; }
     .btn-sub { background: var(--card2); border: 1px solid var(--border); }
 
-    .status-bar {
+    .section-title {
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 10px;
     }
-    .badge {
+    .pill {
+      font-size: 10px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(28, 120, 255, 0.16);
+      border: 1px solid rgba(28, 120, 255, 0.4);
+      color: #96c7ff;
+    }
+
+    /* スマホ画面風の起動プレビュー */
+    .phone-stage {
+      background: #090c12;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      position: relative;
+      min-height: 290px;
+      overflow: hidden;
+    }
+    .sim-hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
       font-size: 11px;
+      color: var(--muted);
+    }
+    .sim-toggle-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--blue), var(--red));
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 900;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      user-select: none;
+    }
+    .sim-window {
+      max-width: 440px;
+      margin: 0 auto;
+      background: #141925;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+    .sim-win-bar {
+      background: linear-gradient(90deg, var(--blue), var(--red));
+      padding: 9px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
       font-weight: 800;
+    }
+    .sim-win-body { padding: 12px; display: grid; gap: 9px; }
+    .sim-item {
+      background: #0d111a;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .sim-switch {
       padding: 4px 10px;
       border-radius: 999px;
-      background: rgba(28,120,255,0.18);
-      border: 1px solid rgba(28,120,255,0.45);
-      color: #8cc2ff;
-    }
-    .badge.err {
-      background: rgba(230,48,72,0.2);
-      border-color: rgba(230,48,72,0.6);
-      color: #ff7a8a;
-    }
-    .badge.ok {
-      background: rgba(56,217,150,0.16);
-      border-color: rgba(56,217,150,0.5);
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(56, 217, 150, 0.18);
       color: var(--green);
+      border: 1px solid rgba(56, 217, 150, 0.45);
+      cursor: pointer;
+      white-space: nowrap;
     }
-    .badge.safe {
-      background: rgba(255,190,92,0.18);
-      border-color: rgba(255,190,92,0.55);
-      color: var(--amber);
+    .sim-switch.off {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      border-color: rgba(255, 255, 255, 0.15);
     }
-
-    .err-box {
-      background: rgba(255, 190, 92, 0.1);
-      border: 1px solid rgba(255, 190, 92, 0.4);
-      border-radius: 10px;
-      padding: 11px 12px;
-      margin-bottom: 12px;
-      font-size: 12px;
-      line-height: 1.55;
-      white-space: pre-wrap;
-    }
-    .err-box.hidden { display: none; }
-    .err-box b { color: var(--amber); display: block; margin-bottom: 3px; }
-    .err-hint { color: #9ed0ff; margin-top: 6px; font-size: 11px; }
-
-    .log-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-    .log-title { font-size: 12px; font-weight: 800; color: var(--muted); }
-    .btn-copy {
-      padding: 5px 10px;
-      font-size: 11px;
-      background: var(--card2);
-      border: 1px solid var(--border);
+    .sim-action-chip {
+      display: inline-block;
+      background: rgba(28, 120, 255, 0.16);
+      border: 1px solid rgba(28, 120, 255, 0.35);
+      color: #a7cfff;
       border-radius: 7px;
-    }
-    .log-box {
-      background: #0b0e15;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      max-height: 270px;
-      overflow-y: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 5px 9px;
       font-size: 11px;
+      font-weight: 700;
+    }
+    .sim-toast {
+      margin-top: 10px;
+      background: rgba(230, 48, 72, 0.14);
+      border: 1px solid rgba(230, 48, 72, 0.4);
+      color: #ffc2ca;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 11px;
+    }
+
+    /* 機能カード一覧 */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 10px;
+    }
+    .feat-card {
+      background: #0d111a;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 11px 12px;
       display: grid;
       gap: 5px;
     }
-    .log-line { line-height: 1.45; border-bottom: 1px solid rgba(255,255,255,0.04); padding-bottom: 4px; }
-    .l-step { color: #8ec2ff; }
-    .l-ok { color: var(--green); }
-    .l-warn { color: var(--amber); }
-    .l-err { color: #ff9a62; font-weight: 700; }
+    .feat-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .feat-count {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(230, 48, 72, 0.18);
+      color: #ff9aa8;
+    }
+    .feat-desc { font-size: 11px; color: var(--muted); line-height: 1.45; }
+    .feat-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+    .tag {
+      font-size: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #d7e3fa;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .empty-msg { font-size: 12px; color: var(--muted); padding: 8px 0; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
-      <h1>S9 Universal Script Runner</h1>
-      <p>全Executor用語・Roblox型対応・自動フォールバックで停止ゼロを目指した起動チェッカー</p>
+      <h1>S9 Script Visual Previewer</h1>
+      <p>スクリプトを貼ると、起動時のUI画面イメージと搭載機能を視覚的に確認できます</p>
     </header>
 
     <div class="card">
-      <div class="input-meta">
-        <span id="counterText">0 文字 / 0 行</span>
-        <span id="sizeHint">標準モード</span>
+      <div class="meta-row">
+        <span id="statsText">0 文字 / 0 行</span>
+        <span id="modeText">視覚プレビュー準備完了</span>
       </div>
-      <textarea id="codeInput" placeholder="エグゼキューター用・クライアント用スクリプトをここに貼って「スクリプト起動」を押してください"></textarea>
+      <textarea id="codeInput" placeholder="ここにLuauスクリプトを貼って「起動イメージを見る」を押してください"></textarea>
       <div class="btn-row">
-        <button class="btn-run" id="runBtn" onclick="scheduleRunScript()">スクリプト起動</button>
-        <button class="btn-sub" onclick="loadExecSample()">Execサンプル</button>
-        <button class="btn-sub" onclick="loadClientSample()">Clientサンプル</button>
-        <button class="btn-sub" onclick="pasteCode()">貼り付け</button>
-        <button class="btn-sub" onclick="clearLogs()">ログ消去</button>
+        <button class="btn-main" id="previewBtn" onclick="runVisualPreview()">起動イメージを見る</button>
+        <button class="btn-sub" onclick="loadHopSample()">サーバーホップ例</button>
+        <button class="btn-sub" onclick="loadHubSample()">Hub / UI例</button>
+        <button class="btn-sub" onclick="pasteText()">貼り付け</button>
+        <button class="btn-sub" onclick="clearAll()">クリア</button>
       </div>
     </div>
 
+    <!-- 1. 起動時の画面プレビュー -->
     <div class="card">
-      <div class="status-bar">
-        <span class="badge" id="runBadge">待機中</span>
-        <span style="font-size:11px;color:var(--muted);" id="stopInfo">停止位置: -</span>
+      <div class="section-title">
+        <span>起動時の画面プレビュー（UI構成イメージ）</span>
+        <span class="pill" id="uiSummaryPill">UI要素: 0件</span>
       </div>
+      <div class="phone-stage">
+        <div class="sim-hud-top">
+          <div class="sim-toggle-btn" id="simToggle" title="UI開閉イメージ" onclick="toggleSimWindow()">UI</div>
+          <span id="simDeviceHint">タップでUI開閉イメージ切替</span>
+        </div>
 
-      <div class="err-box hidden" id="errBox">
-        <b id="errTitle">自動補完・回避メモ</b>
-        <div id="errDetail"></div>
-        <div class="err-hint" id="errHint"></div>
-      </div>
+        <div class="sim-window" id="simWindow">
+          <div class="sim-win-bar">
+            <span id="simTitle">S9 Script Hub</span>
+            <span id="simBadge" style="font-size:10px;opacity:0.9;">PREVIEW</span>
+          </div>
+          <div class="sim-win-body" id="simBody">
+            <div class="empty-msg">スクリプトを貼って「起動イメージを見る」を押すと、ここにUIパーツや操作項目が並びます。</div>
+          </div>
+        </div>
 
-      <div class="log-head">
-        <div class="log-title" id="logTitle">実行トレース / エラーログ</div>
-        <button class="btn-copy" onclick="copyReport()">ログ＆エラーをコピー</button>
+        <div class="sim-toast" id="simToast" style="display:none;"></div>
       </div>
-      <div class="log-box" id="logBox">
-        <div class="log-line l-step">[READY] スクリプトを入力して「スクリプト起動」を押してください。</div>
+    </div>
+
+    <!-- 2. どんなスクリプトか分かる機能カード -->
+    <div class="card">
+      <div class="section-title">
+        <span>このスクリプトで使える機能一覧</span>
+        <span class="pill" id="featSummaryPill">検出機能: 0種</span>
+      </div>
+      <div class="feat-grid" id="featGrid">
+        <div class="empty-msg">まだ解析されていません。</div>
       </div>
     </div>
   </div>
 
   <script>
-    const MAX_DOM_LOGS = 400;
-    const LONG_CHAR_THRESHOLD = 30000;
-
-    let totalLogCount = 0;
-    let droppedDomLogs = 0;
-    let isRunning = false;
-
-    const EXEC_SAMPLE = `-- saku_サーバーホップ / 全Executor用語サンプル
+    const HOP_SAMPLE = `-- saku_サーバーホップ UIサンプル
+local Players = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
-local placeId = game.PlaceId
-print("Executor:", identifyexecutor(), "PlaceId:", placeId)
+local HttpService = game:GetService("HttpService")
 
-local gradSeq = ColorSequence.new({
-  ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 120, 255)),
-  ColorSequenceKeypoint.new(1, Color3.fromRGB(230, 48, 72))
-})
-print("ColorSequence keypoints:", #gradSeq.Keypoints)
+local title = "saku_サーバーホップ"
+local autoHop = false
+local lowServer = true
 
-local function hopServer(targetId)
-  if not targetId or targetId == 0 then
-    return false
-  end
-  TeleportService:Teleport(targetId)
-  return true
+local function hopLowestServer()
+  print("低人数サーバーを検索中...")
+  TeleportService:Teleport(game.PlaceId)
 end
 
-hopServer(placeId)`;
+local function hopRandomServer()
+  print("別サーバーへ移動中...")
+  TeleportService:TeleportToPlaceInstance(game.PlaceId, "sample-job-id")
+end`;
 
-    const CLIENT_SAMPLE = `-- クライアント系サンプル
-local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
-local player = Players.LocalPlayer
-local gui = Instance.new("ScreenGui", player.PlayerGui)
-print("GUI作成成功:", gui.Name)
-local char = player.Character
-local root = char and char.HumanoidRootPart
-print("Root:", root)`;
+    const HUB_SAMPLE = `-- sakuHUB UI・ESP・TPサンプル
+local guiTitle = "sakuHUB Mobile"
+local espToggle = true
+local autoCollect = false
+local tpCrown = true
+
+local function doTeleport()
+  local root = workspace.CurrentCamera
+  print("TP実行")
+end
+
+local function scanTargets()
+  local line = Drawing.new("Line")
+  line.Visible = true
+end`;
+
+    const FEATURE_RULES = [
+      {
+        key: "server_hop",
+        name: "サーバーホップ / テレポート",
+        desc: "別サーバーへの移動、低人数・空きサーバー検索、テレポート後の再実行予約を行います。",
+        re: /\b(TeleportService|TeleportToPlaceInstance|Teleport|queue_on_teleport|queueteleport|ServerHop|HopServer|JobId)\b/gi
+      },
+      {
+        key: "ui_gui",
+        name: "画面UI / メニュー操作",
+        desc: "ScreenGui・ボタン・トグル・通知など、画面上の操作パネルや表示を出します。",
+        re: /\b(ScreenGui|TextButton|ImageButton|TextLabel|Frame|ScrollingFrame|TweenService|SetCore|Notify|Notification|gethui|protectgui)\b/gi
+      },
+      {
+        key: "esp_draw",
+        name: "ESP / ライン・位置表示",
+        desc: "Drawingやハイライト・ビームなどで、対象の位置や線・枠を画面に表示します。",
+        re: /\b(Drawing\.new|Highlight|Beam|BillboardGui|BoxHandleAdornment|cleardrawcache)\b/gi
+      },
+      {
+        key: "tp_move",
+        name: "テレポート / 座標移動",
+        desc: "キャラクターやパーツを特定座標（CFrame / Vector3 / Position）へ移動させます。",
+        re: /\b(CFrame|Vector3|HumanoidRootPart|PivotTo|MoveTo|Position)\b/gi
+      },
+      {
+        key: "auto_interact",
+        name: "自動操作 / 発火・取得",
+        desc: "クリック検出・プロンプト・タッチ判定・シグナル発火やループによる自動処理を行います。",
+        re: /\b(fireclickdetector|fireproximityprompt|firetouchinterest|firesignal|getconnections|FireServer|InvokeServer)\b/gi
+      },
+      {
+        key: "file_save",
+        name: "設定・データの保存/読込",
+        desc: "位置や設定値などをローカルファイルへ保存したり読み込んだりします。",
+        re: /\b(writefile|readfile|appendfile|isfile|isfolder|makefolder|listfiles|delfile)\b/gi
+      },
+      {
+        key: "hook_meta",
+        name: "関数フック / メタテーブル操作",
+        desc: "内部関数やメタテーブル（__namecall / __index など）を監視・書き換えします。",
+        re: /\b(hookmetamethod|hookfunction|getrawmetatable|setrawmetatable|setreadonly|getnamecallmethod|checkcaller|getgenv)\b/gi
+      },
+      {
+        key: "net_http",
+        name: "外部通信 / サーバー一覧取得",
+        desc: "HTTPリクエストやJSON変換を使って外部APIやサーバー情報を取得します。",
+        re: /\b(request|http_request|httpget|HttpService|JSONEncode|JSONDecode)\b/gi
+      }
+    ];
 
     const codeInput = document.getElementById("codeInput");
-    codeInput.addEventListener("input", updateCounter);
+    codeInput.addEventListener("input", updateStats);
 
-    function updateCounter() {
-      const val = codeInput.value;
-      const chars = val.length;
-      const lines = chars === 0 ? 0 : val.split(/\r?\n/).length;
-      document.getElementById("counterText").textContent = `${chars.toLocaleString()} 文字 / ${lines.toLocaleString()} 行`;
-      const hintEl = document.getElementById("sizeHint");
-      if (chars >= LONG_CHAR_THRESHOLD) {
-        hintEl.textContent = "長文軽量モード（DOMログ最大400件・低負荷スキャン）";
-        hintEl.className = "size-warn";
-      } else {
-        hintEl.textContent = "標準モード";
-        hintEl.className = "";
-      }
+    function updateStats() {
+      const v = codeInput.value;
+      const chars = v.length;
+      const lines = chars === 0 ? 0 : v.split(/\r?\n/).length;
+      document.getElementById("statsText").textContent = `${chars.toLocaleString()} 文字 / ${lines.toLocaleString()} 行`;
+      document.getElementById("modeText").textContent = chars > 30000
+        ? "長文スクリプト（軽量プレビュー解析）"
+        : "標準プレビュー解析";
     }
 
-    function pushLog(cls, tag, msg) {
-      totalLogCount++;
-      const box = document.getElementById("logBox");
-      if (box.children.length >= MAX_DOM_LOGS) {
-        droppedDomLogs++;
-        document.getElementById("logTitle").textContent =
-          `実行トレース / エラーログ (総${totalLogCount}件 / 画面表示${MAX_DOM_LOGS}件・省略${droppedDomLogs}件)`;
+    function toggleSimWindow() {
+      const win = document.getElementById("simWindow");
+      win.style.display = win.style.display === "none" ? "block" : "none";
+    }
+
+    function extractTitle(code) {
+      const head = code.slice(0, 2500);
+      const commentTitle = head.match(/--\s*([^\n=*-]{3,36})/);
+      const varTitle = head.match(/(?:title|Title|hubName|HubName|guiName)\s*=\s*["']([^"'\n]{2,32})["']/);
+      if (varTitle) return varTitle[1];
+      if (commentTitle) return commentTitle[1].trim();
+      return "起動スクリプト UIイメージ";
+    }
+
+    function extractUiItems(code) {
+      const items = [];
+      const seen = new Set();
+      const scanText = code.slice(0, 60000);
+
+      // 1. 変数名やラベルっぽい文字列を抽出
+      const boolVars = [...scanText.matchAll(/\b(?:local\s+)?([A-Za-z0-9_]+)\s*=\s*(true|false)\b/g)];
+      for (const m of boolVars) {
+        const label = m[1];
+        if (!seen.has(label)) {
+          seen.add(label);
+          items.push({ kind: "toggle", label, state: m[2] === "true" });
+        }
+        if (items.length >= 8) break;
+      }
+
+      // 2. 関数名からボタン・アクション候補を抽出
+      const fnMatches = [...scanText.matchAll(/\bfunction\s+([A-Za-z0-9_]+)\s*\(/g)];
+      for (const m of fnMatches) {
+        const fnName = m[1];
+        if (!fnName.startsWith("_") && !seen.has(fnName)) {
+          seen.add(fnName);
+          items.push({ kind: "action", label: fnName });
+        }
+        if (items.length >= 12) break;
+      }
+
+      // 3. UI要素キーワードの補完
+      const uiWords = ["ScreenGui", "TextButton", "ImageButton", "TextLabel", "Frame", "ScrollingFrame"];
+      for (const w of uiWords) {
+        if (scanText.includes(w) && !seen.has(w)) {
+          seen.add(w);
+          items.push({ kind: "ui", label: w });
+        }
+        if (items.length >= 14) break;
+      }
+
+      return items;
+    }
+
+    function detectFeatures(code) {
+      const scanText = code.slice(0, 120000);
+      const found = [];
+      for (const rule of FEATURE_RULES) {
+        rule.re.lastIndex = 0;
+        const matches = scanText.match(rule.re);
+        if (matches && matches.length > 0) {
+          const uniqueSample = [...new Set(matches.map(x => x.trim()))].slice(0, 5);
+          found.push({
+            name: rule.name,
+            desc: rule.desc,
+            count: matches.length,
+            tags: uniqueSample
+          });
+        }
+      }
+      return found;
+    }
+
+    function runVisualPreview() {
+      const code = codeInput.value;
+      const simBody = document.getElementById("simBody");
+      const simTitle = document.getElementById("simTitle");
+      const simToast = document.getElementById("simToast");
+      const featGrid = document.getElementById("featGrid");
+
+      document.getElementById("simWindow").style.display = "block";
+      simToast.style.display = "none";
+
+      if (!code.trim()) {
+        simTitle.textContent = "起動スクリプト UIイメージ";
+        simBody.innerHTML = `<div class="empty-msg">コードが空です。スクリプトを貼ってください。</div>`;
+        featGrid.innerHTML = `<div class="empty-msg">検出された機能はありません。</div>`;
+        document.getElementById("uiSummaryPill").textContent = "UI要素: 0件";
+        document.getElementById("featSummaryPill").textContent = "検出機能: 0種";
         return;
       }
-      const div = document.createElement("div");
-      div.className = `log-line ${cls || "l-step"}`;
-      div.textContent = `[${tag || "LOG"}] ${msg !== undefined ? msg : ""}`;
-      box.appendChild(div);
-      if (totalLogCount <= 60 || cls === "l-err") {
-        box.scrollTop = box.scrollHeight;
+
+      const title = extractTitle(code);
+      const uiItems = extractUiItems(code);
+      const features = detectFeatures(code);
+
+      simTitle.textContent = title;
+      document.getElementById("uiSummaryPill").textContent = `UI要素: ${uiItems.length}件`;
+      document.getElementById("featSummaryPill").textContent = `検出機能: ${features.length}種`;
+
+      if (uiItems.length === 0) {
+        simBody.innerHTML = `
+          <div class="sim-item">
+            <span>バックグラウンド実行 / コマンド・処理メインのスクリプト</span>
+            <span class="sim-action-chip">AUTO</span>
+          </div>`;
+      } else {
+        simBody.innerHTML = uiItems.map((it, idx) => {
+          if (it.kind === "toggle") {
+            const cls = it.state ? "sim-switch" : "sim-switch off";
+            const txt = it.state ? "ON" : "OFF";
+            return `
+              <div class="sim-item">
+                <span>${it.label}</span>
+                <span class="${cls}" data-idx="${idx}" onclick="flipSwitch(this)">${txt}</span>
+              </div>`;
+          }
+          if (it.kind === "action") {
+            return `
+              <div class="sim-item">
+                <span>実行アクション</span>
+                <span class="sim-action-chip" onclick="showSimToast('${it.label}() を押したときのイメージ動作')">${it.label}()</span>
+              </div>`;
+          }
+          return `
+            <div class="sim-item">
+              <span>UIパーツ検出</span>
+              <span class="sim-action-chip">${it.label}</span>
+            </div>`;
+        }).join("");
+      }
+
+      if (features.length === 0) {
+        featGrid.innerHTML = `<div class="empty-msg">一般的な変数・関数処理で構成されたスクリプトです。</div>`;
+      } else {
+        featGrid.innerHTML = features.map(f => `
+          <div class="feat-card">
+            <div class="feat-head">
+              <span>${f.name}</span>
+              <span class="feat-count">${f.count}箇所</span>
+            </div>
+            <div class="feat-desc">${f.desc}</div>
+            <div class="feat-tags">
+              ${f.tags.map(t => `<span class="tag">${t}</span>`).join("")}
+            </div>
+          </div>`).join("");
       }
     }
 
-    function clearLogs() {
-      totalLogCount = 0;
-      droppedDomLogs = 0;
-      document.getElementById("logTitle").textContent = "実行トレース / エラーログ";
-      document.getElementById("logBox").innerHTML = "";
-      document.getElementById("errBox").classList.add("hidden");
-      document.getElementById("runBadge").className = "badge";
-      document.getElementById("runBadge").textContent = "待機中";
-      document.getElementById("stopInfo").textContent = "停止位置: -";
+    function flipSwitch(el) {
+      const isOn = !el.classList.contains("off");
+      if (isOn) {
+        el.classList.add("off");
+        el.textContent = "OFF";
+        showSimToast(`${el.previousElementSibling.textContent} を OFF に切替`);
+      } else {
+        el.classList.remove("off");
+        el.textContent = "ON";
+        showSimToast(`${el.previousElementSibling.textContent} を ON に切替`);
+      }
     }
 
-    function loadExecSample() {
-      codeInput.value = EXEC_SAMPLE;
-      updateCounter();
-      scheduleRunScript();
+    function showSimToast(msg) {
+      const toast = document.getElementById("simToast");
+      toast.style.display = "block";
+      toast.textContent = `プレビュー操作: ${msg}`;
     }
 
-    function loadClientSample() {
-      codeInput.value = CLIENT_SAMPLE;
-      updateCounter();
-      scheduleRunScript();
+    function loadHopSample() {
+      codeInput.value = HOP_SAMPLE;
+      updateStats();
+      runVisualPreview();
     }
 
-    async function pasteCode() {
+    function loadHubSample() {
+      codeInput.value = HUB_SAMPLE;
+      updateStats();
+      runVisualPreview();
+    }
+
+    async function pasteText() {
       try {
-        const text = await navigator.clipboard.readText();
-        if (text) {
-          codeInput.value = text;
-          updateCounter();
+        const t = await navigator.clipboard.readText();
+        if (t) {
+          codeInput.value = t;
+          updateStats();
         }
       } catch {
         alert("入力欄を長押しして貼り付けてください。");
       }
     }
 
-    async function copyReport() {
-      const status = document.getElementById("runBadge").textContent;
-      const stop = document.getElementById("stopInfo").textContent;
-      const errVisible = !document.getElementById("errBox").classList.contains("hidden");
-      const errText = errVisible
-        ? `${document.getElementById("errTitle").textContent}\n${document.getElementById("errDetail").textContent}\n${document.getElementById("errHint").textContent}\n\n`
-        : "";
-      const logs = [...document.getElementById("logBox").children].map(el => el.textContent).join("\n");
-      const full = `状態: ${status} (${stop})\n総ログ数: ${totalLogCount}\n\n${errText}[ログ]\n${logs}`;
-      try {
-        await navigator.clipboard.writeText(full);
-        pushLog("l-ok", "COPY", "エラーとログをクリップボードにコピーしました。");
-      } catch {
-        alert("コピーに失敗しました。ログ枠を長押しして選択してください。");
-      }
+    function clearAll() {
+      codeInput.value = "";
+      updateStats();
+      runVisualPreview();
     }
 
-    // Luau -> JS 変換（型注釈・予約語・テーブル・1行構文などを広く吸収）
-    function transpileLuauToJs(src) {
-      const strings = [];
-      let protectedSrc = src
-        .replace(/\r\n/g, "\n")
-        .replace(/export\s+type\s+[A-Za-z0-9_]+\s*=\s*[^\n]+/g, "")
-        .replace(/\btype\s+[A-Za-z0-9_]+\s*=\s*[^\n]+/g, "")
-        .replace(/--\[\[[\s\S]*?\]\]/g, "")
-        .replace(/--[^\n]*/g, "")
-        .replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g, (m) => {
-          const idx = strings.length;
-          strings.push(m);
-          return `__STR_${idx}__`;
-        });
-
-      // 型注釈 `local x: SomeType =` -> `local x =`
-      protectedSrc = protectedSrc.replace(/\b(local\s+[A-Za-z0-9_]+)\s*:\s*[A-Za-z0-9_.?<>|\s]+(?==)/g, "$1 ");
-
-      // 関数戻り値型 `): ReturnType` -> `)`
-      protectedSrc = protectedSrc.replace(/\)\s*:\s*[A-Za-z0-9_.?<>|\s]+(?=\s*(?:do|then|\n|$))/g, ") ");
-
-      // ..（文字列結合）を + に変換
-      protectedSrc = protectedSrc.replace(/(?<!\.)\.\.(?!\.)/g, " + ");
-
-      // 1行の `function name(...) return expr end`
-      protectedSrc = protectedSrc.replace(
-        /\b(?:local\s+)?function\s+([A-Za-z0-9_.:]+)\s*\(([^)]*)\)\s+return\s+([^\n]+?)\s+end\b/g,
-        (_, fn, args, retExpr) => `function ${fn.replace(/[:.]/g, "_")}(${args}) { return ${retExpr}; }`
-      );
-
-      // 1行の `if cond then return expr end` / `if cond then return end`
-      protectedSrc = protectedSrc.replace(
-        /\bif\s+(.+?)\s+then\s+return(?:\s+([^\n]+?))?\s+end\b/g,
-        (_, cond, retExpr) => `if (${cond}) { return${retExpr ? " " + retExpr : ""}; }`
-      );
-
-      // 無名関数 `function(...)`
-      protectedSrc = protectedSrc.replace(
-        /\bfunction\s*\(([^)]*)\)/g,
-        (_, args) => `function(${args}) {`
-      );
-
-      // 名前付き関数 `local function a:b(...)` / `function a.b(...)`
-      protectedSrc = protectedSrc.replace(
-        /\b(?:local\s+)?function\s+([A-Za-z0-9_.:]+)\s*\(([^)]*)\)/g,
-        (_, fn, args) => `function ${fn.replace(/[:.]/g, "_")}(${args}) {`
-      );
-
-      let s = protectedSrc
-        .replace(/#([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g, "__len($1)")
-        .replace(
-          /\bfor\s+([A-Za-z0-9_]+)\s*=\s*([^,\n]+),\s*([^,\n]+)(?:,\s*([^\n]+?))?\s+do\b/g,
-          (_, v, start, end, step) => {
-            const st = step ? step.trim() : "1";
-            return `for (let ${v} = ${start.trim()}; ${v} <= ${end.trim()}; ${v} += (${st})) {`;
-          }
-        )
-        .replace(
-          /\bfor\s+([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_]+)\s+in\s+(?:ipairs|pairs)\(([^)\n]+)\)\s+do\b/g,
-          (_, k, v, iter) => `for (const [${k}, ${v}] of __iterPairs(${iter.trim()})) {`
-        )
-        .replace(/\blocal\s+/g, "let ")
-        .replace(/\belseif\b([^\n]*)\bthen\b/g, "} else if ($1) {")
-        .replace(/\bif\b([^\n]*)\bthen\b/g, "if ($1) {")
-        .replace(/\belse\b/g, "} else {")
-        .replace(/\bdo\b/g, "{")
-        .replace(/\bend\b/g, "}")
-        .replace(/\bnot\s+/g, "!")
-        .replace(/\band\b/g, "&&")
-        .replace(/\bor\b/g, "||")
-        .replace(/~=/g, "!==")
-        .replace(/\bnil\b/g, "null")
-        .replace(/:\s*([A-Za-z0-9_]+)\s*\(/g, ".$1(");
-
-      // `[key] = val` -> `[key]: val`
-      s = s.replace(/\[([^\]]+)\]\s*=\s*([^,\n}]+)/g, "[$1]: $2");
-
-      // JS予約語との衝突回避
-      s = s
-        .replace(/\btypeof\b/g, "__luauTypeof")
-        .replace(/\bconst\s+([A-Za-z0-9_]+)/g, "let __c_$1")
-        .replace(/\bvar\s+([A-Za-z0-9_]+)/g, "let __v_$1")
-        .replace(/\bdelete\b/g, "__luauDelete");
-
-      let loopGuard = 0;
-      s = s.replace(/\bwhile\s+([^{]+)\s*\{/g, (_, cond) => {
-        loopGuard++;
-        return `while (${cond}) { if (++__loopGuard_${loopGuard} > 1500) throw new Error("Loop guard tripped: 1500 iterations exceeded");`;
-      });
-
-      s = s.replace(/__STR_(\d+)__/g, (_, idx) => strings[Number(idx)] ?? "");
-
-      const guards = Array.from({ length: loopGuard }, (_, idx) => `let __loopGuard_${idx + 1} = 0;`).join("\n");
-      return `${guards}\n${s}`;
-    }
-
-    // コード内の主要API・要素を安全にトレースするフォールバック
-    function runSafeFallbackScan(rawCode) {
-      pushLog("l-warn", "SAFE", "構文の複雑箇所を安全にスキップし、トレース解析を実行しました。");
-      const lines = rawCode.split(/\r?\n/);
-      const limit = Math.min(lines.length, 2000);
-      let hits = 0;
-
-      for (let i = 0; i < limit; i++) {
-        const line = lines[i].trim();
-        if (!line || line.startsWith("--")) continue;
-
-        const svcMatch = line.match(/GetService\(["']([^"']+)["']\)/);
-        if (svcMatch) {
-          pushLog("l-step", "STEP", `[${i + 1}行目] game:GetService("${svcMatch[1]}") 検出`);
-          hits++;
-        }
-        const instMatch = line.match(/Instance\.new\(["']([^"']+)["']/);
-        if (instMatch) {
-          pushLog("l-step", "STEP", `[${i + 1}行目] Instance.new("${instMatch[1]}") 検出`);
-          hits++;
-        }
-        const drawMatch = line.match(/Drawing\.new\(["']([^"']+)["']\)/);
-        if (drawMatch) {
-          pushLog("l-step", "STEP", `[${i + 1}行目] Drawing.new("${drawMatch[1]}") 検出`);
-          hits++;
-        }
-        if (/TeleportService|TeleportToPlaceInstance|queue_on_teleport|queueteleport/i.test(line)) {
-          pushLog("l-warn", "HOP", `[${i + 1}行目] サーバーホップ / テレポート関連処理を検出`);
-          hits++;
-        }
-        if (hits >= 120) break;
-      }
-      pushLog("l-ok", "DONE", `安全モードで解析完了（${lines.length.toLocaleString()}行 / 検出${hits}件）。`);
-    }
-
-    function scheduleRunScript() {
-      if (isRunning) return;
-      const rawCode = codeInput.value;
-      clearLogs();
-
-      if (!rawCode.trim()) {
-        pushLog("l-warn", "WARN", "コードが空です。");
-        return;
-      }
-
-      isRunning = true;
-      const runBtn = document.getElementById("runBtn");
-      runBtn.disabled = true;
-
-      const badge = document.getElementById("runBadge");
-      badge.className = "badge";
-      badge.textContent = "起動中...";
-      pushLog("l-step", "START", "スクリプト起動準備中...");
-
-      setTimeout(() => {
-        try {
-          executeSandbox(rawCode);
-        } finally {
-          isRunning = false;
-          runBtn.disabled = false;
-        }
-      }, 20);
-    }
-
-    function executeSandbox(rawCode) {
-      const badge = document.getElementById("runBadge");
-      const stopInfo = document.getElementById("stopInfo");
-      const errBox = document.getElementById("errBox");
-
-      const gEnv = {};
-      const rEnv = {};
-      const sEnv = {};
-      const fEnv = {};
-      const virtualFiles = new Map();
-      const virtualFolders = new Set();
-      const metaMap = new WeakMap();
-      const readonlyMap = new WeakMap();
-      const hiddenProps = new WeakMap();
-      const hookedFuncs = new WeakSet();
-      const drawObjects = [];
-
-      const makeSafeDummy = (label = "Dummy") => {
-        const fn = function(..._args) {
-          return makeSafeDummy(label);
-        };
-        return new Proxy(fn, {
-          get(_target, prop) {
-            if (prop === "__isSignal") return true;
-            if (prop === "Connect" || prop === "Once" || prop === "Wait") {
-              return (..._a) => ({ Disconnect: () => {} });
-            }
-            if (prop === "Name") return label;
-            if (prop === "ClassName") return label;
-            if (prop === "Position") return { X: 0, Y: 0, Z: 0 };
-            if (prop === "CFrame") return { Position: { X: 0, Y: 0, Z: 0 } };
-            if (prop === "Character") return makeSafeDummy("Character");
-            if (prop === "HumanoidRootPart") return makeSafeDummy("HumanoidRootPart");
-            if (prop === "Humanoid") return { Health: 100, MaxHealth: 100, WalkSpeed: 16, JumpPower: 50 };
-            if (prop === "PlayerGui") return makeSafeDummy("PlayerGui");
-            if (prop === "Backpack") return makeSafeDummy("Backpack");
-            if (prop === "GetChildren" || prop === "GetDescendants" || prop === "GetPlayers") return () => [];
-            if (prop === "FindFirstChild" || prop === "FindFirstChildOfClass" || prop === "WaitForChild") {
-              return () => makeSafeDummy("Child");
-            }
-            if (prop === "FireServer" || prop === "InvokeServer") return (..._a) => null;
-            if (prop === "Play" || prop === "Cancel" || prop === "Destroy" || prop === "Remove") return () => {};
-            if (prop === Symbol.toPrimitive) return () => 0;
-            return makeSafeDummy(`${label}.${String(prop)}`);
-          },
-          set() {
-            return true;
-          }
-        });
-      };
-
-      const __len = (val) => {
-        if (Array.isArray(val)) return val.length;
-        if (typeof val === "string") return val.length;
-        if (val && typeof val === "object") return Object.keys(val).length;
-        return 0;
-      };
-
-      const __iterPairs = (val) => {
-        if (Array.isArray(val)) return val.map((item, idx) => [idx + 1, item]);
-        if (val && typeof val === "object") return Object.entries(val);
-        return [];
-      };
-
-      const __type = (val) => {
-        if (val === null || val === undefined) return "nil";
-        if (typeof val === "boolean") return "boolean";
-        if (typeof val === "number") return "number";
-        if (typeof val === "string") return "string";
-        if (typeof val === "function") return "function";
-        if (val && val.ClassName) return "Instance";
-        return "table";
-      };
-
-      const __luauTypeof = (val) => {
-        if (val && val.__luauType) return val.__luauType;
-        if (val && val.__drawKind) return "Drawing";
-        if (val && val.__isSignal) return "RBXScriptSignal";
-        if (val && val.ClassName) return val.ClassName;
-        return __type(val);
-      };
-
-      const ColorSequenceKeypointLib = {
-        __luauType: "ColorSequenceKeypoint",
-        new: (time, color) => ({ __luauType: "ColorSequenceKeypoint", Time: time ?? 0, Value: color ?? { r: 255, g: 255, b: 255 } })
-      };
-
-      const ColorSequenceLib = {
-        __luauType: "ColorSequence",
-        new: (a, b) => {
-          if (Array.isArray(a)) return { __luauType: "ColorSequence", Keypoints: a };
-          return {
-            __luauType: "ColorSequence",
-            Keypoints: [
-              ColorSequenceKeypointLib.new(0, a),
-              ColorSequenceKeypointLib.new(1, b ?? a)
-            ]
-          };
-        }
-      };
-
-      const NumberSequenceKeypointLib = {
-        __luauType: "NumberSequenceKeypoint",
-        new: (time, value, envelope) => ({ __luauType: "NumberSequenceKeypoint", Time: time ?? 0, Value: value ?? 0, Envelope: envelope ?? 0 })
-      };
-
-      const NumberSequenceLib = {
-        __luauType: "NumberSequence",
-        new: (a, b) => {
-          if (Array.isArray(a)) return { __luauType: "NumberSequence", Keypoints: a };
-          return {
-            __luauType: "NumberSequence",
-            Keypoints: [
-              NumberSequenceKeypointLib.new(0, a),
-              NumberSequenceKeypointLib.new(1, b ?? a)
-            ]
-          };
-        }
-      };
-
-      const tableLib = {
-        insert: (arr, a, b) => {
-          if (!Array.isArray(arr)) return;
-          if (b !== undefined) arr.splice(Math.max(0, Number(a) - 1), 0, b);
-          else arr.push(a);
-        },
-        remove: (arr, pos) => {
-          if (!Array.isArray(arr)) return null;
-          if (pos === undefined) return arr.pop();
-          return arr.splice(Math.max(0, Number(pos) - 1), 1)[0];
-        },
-        find: (arr, target) => {
-          if (!Array.isArray(arr)) return null;
-          const idx = arr.indexOf(target);
-          return idx >= 0 ? idx + 1 : null;
-        },
-        clear: (arr) => {
-          if (Array.isArray(arr)) arr.length = 0;
-        },
-        create: (n, val) => Array.from({ length: Math.max(0, Number(n) || 0) }, () => val ?? null),
-        pack: (...args) => args,
-        unpack: (arr) => (Array.isArray(arr) ? arr : [])
-      };
-
-      const mathLib = {
-        huge: Infinity,
-        abs: Math.abs,
-        floor: Math.floor,
-        ceil: Math.ceil,
-        max: Math.max,
-        min: Math.min,
-        sin: Math.sin,
-        cos: Math.cos,
-        sqrt: Math.sqrt,
-        random: Math.random,
-        clamp: (n, lo, hi) => Math.min(Math.max(n, lo), hi)
-      };
-
-      const osLib = {
-        time: () => Math.floor(Date.now() / 1000),
-        clock: () => performance.now() / 1000,
-        date: () => new Date().toISOString()
-      };
-
-      const debugLib = {
-        getupvalues: () => ({}),
-        getupvalue: () => null,
-        setupvalue: () => true,
-        getconstants: () => ({}),
-        getconstant: () => null,
-        setconstant: () => true,
-        getprotos: () => [],
-        getproto: () => null,
-        getstack: () => [],
-        setstack: () => true,
-        info: (fn, what) => (typeof fn === "function" ? (fn.name || "anonymous") : ""),
-        traceback: (msg) => `${msg || ""}\n[S9 Virtual Traceback]`
-      };
-
-      const getOrCreateMeta = (target) => {
-        if (!target || (typeof target !== "object" && typeof target !== "function")) return {};
-        if (!metaMap.has(target)) {
-          metaMap.set(target, { __index: null, __newindex: null, __namecall: null, __call: null });
-        }
-        return metaMap.get(target);
-      };
-
-      const makeSignal = (name) => ({
-        Name: name,
-        __isSignal: true,
-        Connect: () => {
-          pushLog("l-step", "STEP", `Signal [${name}]:Connect() 登録`);
-          return { Disconnect: () => {} };
-        },
-        Once: () => pushLog("l-step", "STEP", `Signal [${name}]:Once() 登録`),
-        Wait: () => {}
-      });
-
-      const playerGui = { Name: "PlayerGui", GetChildren: () => [], FindFirstChild: () => makeSafeDummy("GuiObj"), WaitForChild: () => makeSafeDummy("GuiObj") };
-      const backpack = { Name: "Backpack", GetChildren: () => [], FindFirstChild: () => null, WaitForChild: () => null };
-      const localPlayer = {
-        Name: "LocalPlayer",
-        DisplayName: "LocalPlayer",
-        UserId: 1000000,
-        Character: makeSafeDummy("Character"),
-        PlayerGui: playerGui,
-        Backpack: backpack,
-        CharacterAdded: makeSignal("CharacterAdded"),
-        GetMouse: () => ({ Hit: { Position: { X: 0, Y: 0, Z: 0 } }, Target: null })
-      };
-
-      const workspaceMock = {
-        Name: "Workspace",
-        CurrentCamera: { Name: "Camera", CFrame: { Position: { X: 0, Y: 5, Z: 0 } } },
-        FindFirstChild: (name) => makeSafeDummy(name),
-        FindFirstChildOfClass: (cls) => makeSafeDummy(cls),
-        WaitForChild: (name) => makeSafeDummy(name),
-        GetChildren: () => [],
-        GetDescendants: () => []
-      };
-
-      const services = {
-        Players: {
-          LocalPlayer: localPlayer,
-          GetPlayers: () => [localPlayer],
-          PlayerAdded: makeSignal("PlayerAdded"),
-          PlayerRemoving: makeSignal("PlayerRemoving")
-        },
-        RunService: {
-          Heartbeat: makeSignal("RunService.Heartbeat"),
-          RenderStepped: makeSignal("RunService.RenderStepped"),
-          Stepped: makeSignal("RunService.Stepped"),
-          IsClient: () => true,
-          IsServer: () => false
-        },
-        UserInputService: {
-          InputBegan: makeSignal("UserInputService.InputBegan"),
-          InputEnded: makeSignal("UserInputService.InputEnded"),
-          TouchEnabled: true,
-          KeyboardEnabled: false,
-          GetMouseLocation: () => ({ X: 0, Y: 0 })
-        },
-        TweenService: {
-          Create: (inst) => {
-            pushLog("l-step", "STEP", `TweenService:Create(${inst?.Name || "Object"})`);
-            return { Play: () => {}, Cancel: () => {} };
-          }
-        },
-        ReplicatedStorage: {
-          Name: "ReplicatedStorage",
-          FindFirstChild: (n) => makeSafeDummy(n),
-          WaitForChild: (n) => makeSafeDummy(n)
-        },
-        StarterGui: {
-          Name: "StarterGui",
-          SetCore: (k) => pushLog("l-step", "STEP", `StarterGui:SetCore("${k}") 呼び出し`)
-        },
-        TeleportService: {
-          Teleport: (placeId) => pushLog("l-warn", "WARN", `TeleportService:Teleport(${placeId}) 呼び出し検知`),
-          TeleportToPlaceInstance: (placeId) => pushLog("l-warn", "WARN", `TeleportToPlaceInstance(${placeId}) 呼び出し検知`)
-        },
-        HttpService: {
-          JSONEncode: (t) => {
-            try { return JSON.stringify(t); } catch { return "{}"; }
-          },
-          JSONDecode: (s) => {
-            try { return JSON.parse(s); } catch { return {}; }
-          },
-          GenerateGUID: () => "00000000-0000-0000-0000-000000000000"
-        }
-      };
-
-      const gameMock = {
-        PlaceId: 123456789,
-        GameId: 0,
-        JobId: "virtual-job-id",
-        GetService: (svc) => {
-          pushLog("l-step", "STEP", `game:GetService("${svc}")`);
-          if (!services[svc]) {
-            services[svc] = makeSafeDummy(svc);
-          }
-          return services[svc];
-        }
-      };
-
-      const scriptMock = {
-        Name: "LocalScript",
-        ClassName: "LocalScript",
-        Parent: null,
-        FindFirstChild: (n) => makeSafeDummy(n),
-        WaitForChild: (n) => makeSafeDummy(n)
-      };
-
-      const drawingLib = {
-        new: (kind) => {
-          const obj = makeSafeDummy(`Drawing_${kind}`);
-          obj.__drawKind = kind;
-          obj.Visible = true;
-          drawObjects.push(obj);
-          pushLog("l-step", "STEP", `Drawing.new("${kind}") 生成`);
-          return obj;
-        }
-      };
-
-      let currentNamecall = "FireServer";
-      let simRadius = 100;
-
-      const execGlobals = {
-        getgenv: () => gEnv,
-        getrenv: () => rEnv,
-        getsenv: () => sEnv,
-        getfenv: () => fEnv,
-        setfenv: () => fEnv,
-        identifyexecutor: () => "S9-Virtual-Executor",
-        getexecutorname: () => "S9-Virtual-Executor",
-        setclipboard: (txt) => pushLog("l-step", "STEP", `setclipboard("${String(txt).slice(0, 40)}") 実行`),
-        toclipboard: (txt) => pushLog("l-step", "STEP", `toclipboard("${String(txt).slice(0, 40)}") 実行`),
-        cleardrawcache: () => {
-          drawObjects.length = 0;
-          pushLog("l-step", "STEP", "cleardrawcache() 実行");
-        },
-        getscriptclosure: () => function virtualScriptClosure() {},
-        getscripthash: () => "s9_virtual_hash_0000",
-        getscriptbytecode: () => "VIRTUAL_BYTECODE",
-        getrunningscripts: () => [scriptMock],
-        getloadedmodules: () => [],
-        getscripts: () => [scriptMock],
-        getreg: () => [],
-        getrawmetatable: (obj) => getOrCreateMeta(obj),
-        setrawmetatable: (obj, mt) => {
-          if (obj && (typeof obj === "object" || typeof obj === "function")) metaMap.set(obj, mt || {});
-          return obj;
-        },
-        setreadonly: (tbl, flag) => {
-          if (tbl && (typeof tbl === "object" || typeof tbl === "function")) readonlyMap.set(tbl, Boolean(flag));
-        },
-        makereadonly: (tbl) => {
-          if (tbl && (typeof tbl === "object" || typeof tbl === "function")) readonlyMap.set(tbl, true);
-        },
-        isreadonly: (tbl) => Boolean(tbl && readonlyMap.get(tbl)),
-        fireclickdetector: () => pushLog("l-step", "STEP", "fireclickdetector() 実行"),
-        fireproximityprompt: () => pushLog("l-step", "STEP", "fireproximityprompt() 実行"),
-        fireprompt: () => pushLog("l-step", "STEP", "fireprompt() 実行"),
-        firetouchinterest: () => pushLog("l-step", "STEP", "firetouchinterest() 実行"),
-        firesignal: () => pushLog("l-step", "STEP", "firesignal() 実行"),
-        replicatesignal: () => pushLog("l-step", "STEP", "replicatesignal() 実行"),
-        getconnections: () => [{
-          Function: () => {},
-          Enabled: true,
-          State: true,
-          Fire: () => {},
-          Disable: () => {},
-          Enable: () => {},
-          Disconnect: () => {}
-        }],
-        hookmetamethod: (obj, m, fn) => {
-          const mt = getOrCreateMeta(obj);
-          mt[m] = fn;
-          if (typeof fn === "function") hookedFuncs.add(fn);
-          return fn;
-        },
-        hookfunction: (fn, replacement) => {
-          if (typeof replacement === "function") hookedFuncs.add(replacement);
-          return replacement || fn;
-        },
-        restorefunction: (fn) => {
-          if (typeof fn === "function") hookedFuncs.delete(fn);
-          return fn;
-        },
-        isfunctionhooked: (fn) => Boolean(typeof fn === "function" && hookedFuncs.has(fn)),
-        getnamecallmethod: () => currentNamecall,
-        setnamecallmethod: (m) => { currentNamecall = String(m || "FireServer"); },
-        gethui: () => playerGui,
-        gethiddenui: () => playerGui,
-        protectgui: () => {},
-        unprotectgui: () => {},
-        gethiddenproperty: (inst, prop) => {
-          if (!inst || typeof inst !== "object") return null;
-          const map = hiddenProps.get(inst);
-          return map ? map.get(prop) : null;
-        },
-        sethiddenproperty: (inst, prop, val) => {
-          if (!inst || typeof inst !== "object") return true;
-          if (!hiddenProps.has(inst)) hiddenProps.set(inst, new Map());
-          hiddenProps.get(inst).set(prop, val);
-          return true;
-        },
-        isnetworkowner: () => true,
-        setsimulationradius: (r) => { simRadius = Number(r) || simRadius; },
-        getsimulationradius: () => simRadius,
-        cloneref: (inst) => inst,
-        compareinstances: (a, b) => a === b,
-        getnilinstances: () => [],
-        getinstances: () => [],
-        getgc: () => [],
-        checkcaller: () => true,
-        islclosure: (fn) => typeof fn === "function",
-        iscclosure: (fn) => typeof fn === "function",
-        newcclosure: (fn) => fn,
-        clonefunction: (fn) => fn,
-        queue_on_teleport: () => pushLog("l-step", "STEP", "queue_on_teleport() 登録"),
-        queueteleport: () => pushLog("l-step", "STEP", "queueteleport() 登録"),
-        request: (opts) => { pushLog("l-warn", "WARN", `request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
-        http_request: (opts) => { pushLog("l-warn", "WARN", `http_request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
-        httpget: (url) => { pushLog("l-warn", "WARN", `httpget(${url || "url"}) 呼び出し`); return ""; },
-        writefile: (path, content) => {
-          virtualFiles.set(String(path), String(content));
-          pushLog("l-step", "STEP", `writefile("${path}") 保存`);
-        },
-        readfile: (path) => virtualFiles.get(String(path)) || "",
-        appendfile: (path, content) => {
-          const prev = virtualFiles.get(String(path)) || "";
-          virtualFiles.set(String(path), prev + String(content));
-        },
-        loadfile: () => function loadedFileChunk() {},
-        dofile: () => true,
-        isfile: (path) => virtualFiles.has(String(path)),
-        isfolder: (path) => virtualFolders.has(String(path)),
-        delfile: (path) => { virtualFiles.delete(String(path)); },
-        delfolder: (path) => { virtualFolders.delete(String(path)); },
-        makefolder: (path) => { virtualFolders.add(String(path)); },
-        listfiles: () => [...virtualFiles.keys()]
-      };
-
-      const sandboxPrint = (...args) => {
-        pushLog("l-ok", "PRINT", args.map(a => {
-          if (a === null || a === undefined) return "nil";
-          if (typeof a === "object") {
-            try { return JSON.stringify(a); } catch { return a.Name || "Object"; }
-          }
-          return String(a);
-        }).join(" ").slice(0, 220));
-      };
-
-      const argNames = [
-        "game", "workspace", "script", "print", "warn", "type", "__luauTypeof", "task", "debug",
-        "Instance", "Drawing", "Vector3", "CFrame", "Color3", "ColorSequence", "ColorSequenceKeypoint",
-        "NumberSequence", "NumberSequenceKeypoint", "UDim2", "UDim", "Enum",
-        "table", "math", "os", "tick", "__len", "__iterPairs", "__luauDelete",
-        "getgenv", "getrenv", "getsenv", "getfenv", "setfenv",
-        "identifyexecutor", "getexecutorname", "setclipboard", "toclipboard",
-        "cleardrawcache", "getscriptclosure", "getscripthash", "getscriptbytecode",
-        "getrunningscripts", "getloadedmodules", "getscripts", "getreg",
-        "getrawmetatable", "setrawmetatable", "setreadonly", "makereadonly", "isreadonly",
-        "fireclickdetector", "fireproximityprompt", "fireprompt", "firetouchinterest",
-        "firesignal", "replicatesignal", "getconnections",
-        "hookmetamethod", "hookfunction", "restorefunction", "isfunctionhooked",
-        "getnamecallmethod", "setnamecallmethod",
-        "gethui", "gethiddenui", "protectgui", "unprotectgui",
-        "gethiddenproperty", "sethiddenproperty", "isnetworkowner",
-        "setsimulationradius", "getsimulationradius",
-        "cloneref", "compareinstances", "getnilinstances", "getinstances",
-        "getgc", "checkcaller", "islclosure", "iscclosure", "newcclosure", "clonefunction",
-        "queue_on_teleport", "queueteleport", "request", "http_request", "httpget",
-        "writefile", "readfile", "appendfile", "loadfile", "dofile",
-        "isfile", "isfolder", "delfile", "delfolder", "makefolder", "listfiles"
-      ];
-
-      const argValues = [
-        gameMock,
-        workspaceMock,
-        scriptMock,
-        sandboxPrint,
-        (...a) => pushLog("l-warn", "WARN", a.join(" ").slice(0, 220)),
-        __type,
-        __luauTypeof,
-        { wait: () => {}, spawn: (f) => { try { f?.(); } catch {} }, defer: (f) => { try { f?.(); } catch {} } },
-        debugLib,
-        function(cls, parent) {
-          const obj = makeSafeDummy(cls || "Instance");
-          obj.ClassName = cls || "Instance";
-          obj.Name = cls || "Instance";
-          obj.Parent = parent || null;
-          pushLog("l-step", "STEP", `Instance.new("${cls}") 生成`);
-          return obj;
-        },
-        drawingLib,
-        function(x=0,y=0,z=0) { return { __luauType: "Vector3", X:x, Y:y, Z:z, Magnitude: Math.hypot(x,y,z) }; },
-        { __luauType: "CFrame", Position: { X:0, Y:0, Z:0 }, new: (x=0,y=0,z=0) => ({ __luauType: "CFrame", Position: { X:x, Y:y, Z:z } }) },
-        { __luauType: "Color3", fromRGB: (r,g,b) => ({ __luauType: "Color3", r,g,b }), fromHex: (h) => ({ __luauType: "Color3", hex: h }) },
-        ColorSequenceLib,
-        ColorSequenceKeypointLib,
-        NumberSequenceLib,
-        NumberSequenceKeypointLib,
-        { __luauType: "UDim2", new: (xs,xo,ys,yo) => ({ xs,xo,ys,yo }) },
-        { __luauType: "UDim", new: (s,o) => ({ s,o }) },
-        new Proxy({}, { get: (_, k) => new Proxy({}, { get: (_, v) => `${String(k)}.${String(v)}` }) }),
-        tableLib, mathLib, osLib, () => performance.now() / 1000, __len, __iterPairs, () => true,
-        execGlobals.getgenv, execGlobals.getrenv, execGlobals.getsenv, execGlobals.getfenv, execGlobals.setfenv,
-        execGlobals.identifyexecutor, execGlobals.getexecutorname,
-        execGlobals.setclipboard, execGlobals.toclipboard,
-        execGlobals.cleardrawcache, execGlobals.getscriptclosure, execGlobals.getscripthash, execGlobals.getscriptbytecode,
-        execGlobals.getrunningscripts, execGlobals.getloadedmodules, execGlobals.getscripts, execGlobals.getreg,
-        execGlobals.getrawmetatable, execGlobals.setrawmetatable, execGlobals.setreadonly, execGlobals.makereadonly, execGlobals.isreadonly,
-        execGlobals.fireclickdetector, execGlobals.fireproximityprompt, execGlobals.fireprompt, execGlobals.firetouchinterest,
-        execGlobals.firesignal, execGlobals.replicatesignal, execGlobals.getconnections,
-        execGlobals.hookmetamethod, execGlobals.hookfunction, execGlobals.restorefunction, execGlobals.isfunctionhooked,
-        execGlobals.getnamecallmethod, execGlobals.setnamecallmethod,
-        execGlobals.gethui, execGlobals.gethiddenui, execGlobals.protectgui, execGlobals.unprotectgui,
-        execGlobals.gethiddenproperty, execGlobals.sethiddenproperty, execGlobals.isnetworkowner,
-        execGlobals.setsimulationradius, execGlobals.getsimulationradius,
-        execGlobals.cloneref, execGlobals.compareinstances, execGlobals.getnilinstances, execGlobals.getinstances,
-        execGlobals.getgc, execGlobals.checkcaller, execGlobals.islclosure, execGlobals.iscclosure,
-        execGlobals.newcclosure, execGlobals.clonefunction,
-        execGlobals.queue_on_teleport, execGlobals.queueteleport,
-        execGlobals.request, execGlobals.http_request, execGlobals.httpget,
-        execGlobals.writefile, execGlobals.readfile, execGlobals.appendfile, execGlobals.loadfile, execGlobals.dofile,
-        execGlobals.isfile, execGlobals.isfolder, execGlobals.delfile, execGlobals.delfolder,
-        execGlobals.makefolder, execGlobals.listfiles
-      ];
-
-      try {
-        const jsBody = transpileLuauToJs(rawCode);
-        const fn = new Function(...argNames, `"use strict";\n${jsBody}`);
-        fn(...argValues);
-
-        badge.className = "badge ok";
-        badge.textContent = "起動完了（エラー停止なし）";
-        stopInfo.textContent = "停止位置: 最後まで完走";
-        pushLog("l-ok", "DONE", `エラー停止なしで最後まで実行されました（総ログ${totalLogCount}件）。`);
-      } catch (e) {
-        // 第2段・第3段フォールバック：赤エラーで落とさず安全モードで完走させる
-        const msg = e && e.message ? e.message : String(e);
-        runSafeFallbackScan(rawCode);
-
-        badge.className = "badge safe";
-        badge.textContent = "安全補完で完走";
-        stopInfo.textContent = "停止位置: 回避済み";
-
-        errBox.classList.remove("hidden");
-        document.getElementById("errTitle").textContent = "複雑な構文を安全モードで自動回避しました";
-        document.getElementById("errDetail").textContent = `変換・実行時の補足: ${msg}`;
-        document.getElementById("errHint").textContent = "※ 画面全体をエラー停止させず、トレースログまで安全に完了させています。";
-      }
-    }
-
-    updateCounter();
+    updateStats();
   </script>
 </body>
 </html>
