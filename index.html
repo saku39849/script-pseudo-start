@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>S9 Universal Script Runner | Executor & Client 起動・詰まり検知</title>
+  <title>S9 Universal Script Runner | 全Executor用語対応・詰まり検知</title>
   <style>
     :root {
       --bg: #0c0f17;
@@ -57,7 +57,7 @@
 
     textarea {
       width: 100%;
-      height: 210px;
+      height: 215px;
       background: #0b0e15;
       color: #dbe7ff;
       border: 1px solid var(--border);
@@ -166,7 +166,7 @@
   <div class="wrap">
     <header>
       <h1>S9 Universal Script Runner</h1>
-      <p>長文スクリプトでもUIが固まりにくい軽量実行＆詰まり検知</p>
+      <p>全Executor用語対応・予約語エラー回避・長文でも固まりにくい起動＆詰まり検知</p>
     </header>
 
     <div class="card">
@@ -214,10 +214,20 @@
     let droppedDomLogs = 0;
     let isRunning = false;
 
-    const EXEC_SAMPLE = `-- サーバーホップ / エグゼキューター系サンプル
+    const EXEC_SAMPLE = `-- saku_サーバーホップ / 全Executor用語サンプル
 local TeleportService = game:GetService("TeleportService")
 local placeId = game.PlaceId
-print("PlaceId:", placeId)
+print("Executor:", identifyexecutor(), "PlaceId:", placeId)
+print("type:", type(placeId), "typeof:", typeof(placeId))
+
+local t = { hp = 100 }
+local mt = getrawmetatable(t)
+setreadonly(mt, false)
+print("readonly:", isreadonly(mt))
+
+local line = Drawing.new("Line")
+line.Visible = true
+print("ups:", #debug.getupvalues(function() end))
 
 local function hopServer(targetId)
   if not targetId or targetId == 0 then
@@ -371,8 +381,8 @@ print(root.Position)`;
       if (/is not a function/i.test(msg)) {
         return "原因ヒント: 関数ではない値（nil やテーブルなど）を関数として呼び出しています。";
       }
-      if (/Unexpected|SyntaxError|missing/i.test(msg)) {
-        return "原因ヒント: 括弧・引用符・endの閉じ忘れなどの構文エラーで止まっています。";
+      if (/Unexpected|SyntaxError|missing|keyword/i.test(msg)) {
+        return "原因ヒント: 構文変換またはコード内の書き方による停止です。";
       }
       if (/Loop guard/i.test(msg)) {
         return "原因ヒント: ループ条件が抜けないため安全装置で停止しました。";
@@ -380,9 +390,8 @@ print(root.Position)`;
       return "原因ヒント: 停止直前の行で取得している値や呼び出し元が想定通りか確認してください。";
     }
 
-    // Luau -> JS 変換（return や関数宣言・ブロックの対応を修正）
+    // Luau -> JS 変換（JS予約語・typeof・return・1行構文の衝突を回避）
     function transpileLuauToJs(src) {
-      // 文字列リテラルを一時保護してから変換し、最後に復元する
       const strings = [];
       let protectedSrc = src
         .replace(/\r\n/g, "\n")
@@ -394,19 +403,22 @@ print(root.Position)`;
           return `__STR_${idx}__`;
         });
 
-      // 1行の `function name(...) return expr end` を展開
+      // typeof(x) -> __luauTypeof(x) に変換し、JSの typeof キーワードと衝突させない
+      protectedSrc = protectedSrc.replace(/\btypeof\s*\(/g, "__luauTypeof(");
+
+      // 1行の `function name(...) return expr end`
       protectedSrc = protectedSrc.replace(
         /\b(?:local\s+)?function\s+([A-Za-z0-9_.:]+)\s*\(([^)]*)\)\s+return\s+([^\n]+?)\s+end\b/g,
         (_, fn, args, retExpr) => `function ${fn.replace(/:/g, "_")}(${args}) { return ${retExpr}; }`
       );
 
-      // 1行の `if cond then return expr end` / `if cond then return end` を展開
+      // 1行の `if cond then return expr end` / `if cond then return end`
       protectedSrc = protectedSrc.replace(
         /\bif\s+(.+?)\s+then\s+return(?:\s+([^\n]+?))?\s+end\b/g,
         (_, cond, retExpr) => `if (${cond}) { return${retExpr ? " " + retExpr : ""}; }`
       );
 
-      // 無名関数 `function(...) ... end`
+      // 無名関数 `function(...)`
       protectedSrc = protectedSrc.replace(
         /\bfunction\s*\(([^)]*)\)/g,
         (_, args) => `function(${args}) {`
@@ -445,13 +457,15 @@ print(root.Position)`;
         .replace(/\.\./g, "+")
         .replace(/:\s*([A-Za-z0-9_]+)\s*\(/g, ".$1(");
 
+      // 文字列中の `typeof` 以外の単独 `typeof` 識別子も安全化
+      s = s.replace(/\btypeof\b/g, "__luauTypeof");
+
       let loopGuard = 0;
       s = s.replace(/\bwhile\s+([^{]+)\s*\{/g, (_, cond) => {
         loopGuard++;
         return `while (${cond}) { if (++__loopGuard_${loopGuard} > 1500) throw new Error("Loop guard tripped: 1500 iterations exceeded");`;
       });
 
-      // 保護していた文字列を復元
       s = s.replace(/__STR_(\d+)__/g, (_, idx) => strings[Number(idx)] ?? "");
 
       const guards = Array.from({ length: loopGuard }, (_, idx) => `let __loopGuard_${idx + 1} = 0;`).join("\n");
@@ -495,11 +509,13 @@ print(root.Position)`;
       const gEnv = {};
       const rEnv = {};
       const sEnv = {};
+      const fEnv = {};
       const virtualFiles = new Map();
       const virtualFolders = new Set();
       const metaMap = new WeakMap();
       const readonlyMap = new WeakMap();
       const hiddenProps = new WeakMap();
+      const hookedFuncs = new WeakSet();
       const drawObjects = [];
 
       const __len = (val) => {
@@ -523,6 +539,13 @@ print(root.Position)`;
         if (typeof val === "function") return "function";
         if (val && val.ClassName) return "Instance";
         return "table";
+      };
+
+      const __luauTypeof = (val) => {
+        if (val && val.__drawKind) return "Drawing";
+        if (val && val.__isSignal) return "RBXScriptSignal";
+        if (val && val.ClassName) return val.ClassName;
+        return __type(val);
       };
 
       const tableLib = {
@@ -564,6 +587,30 @@ print(root.Position)`;
         time: () => Math.floor(Date.now() / 1000),
         clock: () => performance.now() / 1000,
         date: () => new Date().toISOString()
+      };
+
+      const debugLib = {
+        getupvalues: (fn) => {
+          pushLog("l-step", "STEP", "debug.getupvalues() -> {}");
+          return {};
+        },
+        getupvalue: (fn, idx) => null,
+        setupvalue: (fn, idx, val) => true,
+        getconstants: (fn) => {
+          pushLog("l-step", "STEP", "debug.getconstants() -> {}");
+          return {};
+        },
+        getconstant: (fn, idx) => null,
+        setconstant: (fn, idx, val) => true,
+        getprotos: (fn) => [],
+        getproto: (fn, idx) => null,
+        getstack: (lvl) => [],
+        setstack: (lvl, idx, val) => true,
+        info: (fn, what) => {
+          pushLog("l-step", "STEP", `debug.info(${what || "all"})`);
+          return typeof fn === "function" ? (fn.name || "anonymous") : "";
+        },
+        traceback: (msg) => `${msg || ""}\n[S9 Virtual Traceback]`
       };
 
       const getOrCreateMeta = (target) => {
@@ -712,10 +759,15 @@ print(root.Position)`;
         }
       };
 
+      let currentNamecall = "FireServer";
+      let simRadius = 100;
+
       const execGlobals = {
         getgenv: () => gEnv,
         getrenv: () => rEnv,
         getsenv: (scr) => sEnv,
+        getfenv: (lvl) => fEnv,
+        setfenv: (fnOrLvl, env) => fEnv,
         identifyexecutor: () => "S9-Virtual-Executor",
         getexecutorname: () => "S9-Virtual-Executor",
         setclipboard: (txt) => pushLog("l-step", "STEP", `setclipboard("${String(txt).slice(0, 40)}") 実行`),
@@ -739,6 +791,7 @@ print(root.Position)`;
         },
         getrunningscripts: () => [scriptMock],
         getloadedmodules: () => [],
+        getscripts: () => [scriptMock],
         getreg: () => [],
         getrawmetatable: (obj) => {
           pushLog("l-step", "STEP", `getrawmetatable(${obj?.Name || typeof obj}) 呼び出し`);
@@ -752,6 +805,9 @@ print(root.Position)`;
         setreadonly: (tbl, flag) => {
           pushLog("l-step", "STEP", `setreadonly(${Boolean(flag)}) 設定`);
           if (tbl && (typeof tbl === "object" || typeof tbl === "function")) readonlyMap.set(tbl, Boolean(flag));
+        },
+        makereadonly: (tbl) => {
+          if (tbl && (typeof tbl === "object" || typeof tbl === "function")) readonlyMap.set(tbl, true);
         },
         isreadonly: (tbl) => {
           const val = Boolean(tbl && readonlyMap.get(tbl));
@@ -798,17 +854,27 @@ print(root.Position)`;
           pushLog("l-step", "STEP", `hookmetamethod(${m}) 登録`);
           const mt = getOrCreateMeta(obj);
           mt[m] = fn;
+          if (typeof fn === "function") hookedFuncs.add(fn);
           return fn;
         },
         hookfunction: (fn, replacement) => {
           pushLog("l-step", "STEP", "hookfunction() 登録");
+          if (typeof replacement === "function") hookedFuncs.add(replacement);
           return replacement || fn;
         },
-        getnamecallmethod: () => "FireServer",
+        restorefunction: (fn) => {
+          pushLog("l-step", "STEP", "restorefunction() 呼び出し");
+          if (typeof fn === "function") hookedFuncs.delete(fn);
+          return fn;
+        },
+        isfunctionhooked: (fn) => Boolean(typeof fn === "function" && hookedFuncs.has(fn)),
+        getnamecallmethod: () => currentNamecall,
+        setnamecallmethod: (m) => { currentNamecall = String(m || "FireServer"); },
         gethui: () => {
           pushLog("l-step", "STEP", "gethui() 呼び出し -> HiddenUI");
           return playerGui;
         },
+        gethiddenui: () => playerGui,
         protectgui: (g) => pushLog("l-step", "STEP", `protectgui(${g?.Name || "Gui"}) 適用`),
         unprotectgui: (g) => pushLog("l-step", "STEP", `unprotectgui(${g?.Name || "Gui"}) 解除`),
         gethiddenproperty: (inst, prop) => {
@@ -827,20 +893,26 @@ print(root.Position)`;
           if (!part) throw new Error("Cannot read properties of null (reading 'isnetworkowner') — part is nil");
           return true;
         },
+        setsimulationradius: (r) => { simRadius = Number(r) || simRadius; },
+        getsimulationradius: () => simRadius,
         cloneref: (inst) => {
           pushLog("l-step", "STEP", `cloneref(${inst?.Name || "Instance"})`);
           return inst;
         },
+        compareinstances: (a, b) => a === b,
         getnilinstances: () => [],
         getinstances: () => [],
         getgc: () => [],
         checkcaller: () => true,
         islclosure: (fn) => typeof fn === "function",
+        iscclosure: (fn) => typeof fn === "function",
         newcclosure: (fn) => fn,
         clonefunction: (fn) => fn,
         queue_on_teleport: (codeStr) => pushLog("l-step", "STEP", "queue_on_teleport() 登録"),
+        queueteleport: (codeStr) => pushLog("l-step", "STEP", "queueteleport() 登録"),
         request: (opts) => { pushLog("l-warn", "WARN", `request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
         http_request: (opts) => { pushLog("l-warn", "WARN", `http_request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
+        httpget: (url) => { pushLog("l-warn", "WARN", `httpget(${url || "url"}) 呼び出し`); return ""; },
         writefile: (path, content) => {
           virtualFiles.set(String(path), String(content));
           pushLog("l-step", "STEP", `writefile("${path}") 保存`);
@@ -857,11 +929,25 @@ print(root.Position)`;
           virtualFiles.set(String(path), prev + String(content));
           pushLog("l-step", "STEP", `appendfile("${path}") 追記`);
         },
+        loadfile: (path) => {
+          if (!virtualFiles.has(String(path))) {
+            throw new Error(`Cannot read properties of null (reading 'loadfile') — file not found: ${path}`);
+          }
+          return function loadedFileChunk() {};
+        },
+        dofile: (path) => {
+          execGlobals.loadfile(path)();
+          return true;
+        },
         isfile: (path) => virtualFiles.has(String(path)),
         isfolder: (path) => virtualFolders.has(String(path)),
         delfile: (path) => {
           virtualFiles.delete(String(path));
           pushLog("l-step", "STEP", `delfile("${path}") 削除`);
+        },
+        delfolder: (path) => {
+          virtualFolders.delete(String(path));
+          pushLog("l-step", "STEP", `delfolder("${path}") 削除`);
         },
         makefolder: (path) => {
           virtualFolders.add(String(path));
@@ -877,20 +963,26 @@ print(root.Position)`;
       try {
         const jsBody = transpileLuauToJs(rawCode);
         const fn = new Function(
-          "game", "workspace", "script", "print", "warn", "type", "typeof", "task",
+          "game", "workspace", "script", "print", "warn", "type", "__luauTypeof", "task", "debug",
           "Instance", "Drawing", "Vector3", "CFrame", "Color3", "UDim2", "UDim",
           "table", "math", "os", "tick", "__len", "__iterPairs",
-          "getgenv", "getrenv", "getsenv", "identifyexecutor", "getexecutorname", "setclipboard", "toclipboard",
+          "getgenv", "getrenv", "getsenv", "getfenv", "setfenv",
+          "identifyexecutor", "getexecutorname", "setclipboard", "toclipboard",
           "cleardrawcache", "getscriptclosure", "getscripthash", "getscriptbytecode",
-          "getrunningscripts", "getloadedmodules", "getreg",
-          "getrawmetatable", "setrawmetatable", "setreadonly", "isreadonly",
+          "getrunningscripts", "getloadedmodules", "getscripts", "getreg",
+          "getrawmetatable", "setrawmetatable", "setreadonly", "makereadonly", "isreadonly",
           "fireclickdetector", "fireproximityprompt", "fireprompt", "firetouchinterest",
           "firesignal", "replicatesignal", "getconnections",
-          "hookmetamethod", "hookfunction", "getnamecallmethod",
-          "gethui", "protectgui", "unprotectgui", "gethiddenproperty", "sethiddenproperty", "isnetworkowner",
-          "cloneref", "getnilinstances", "getinstances", "getgc", "checkcaller",
-          "islclosure", "newcclosure", "clonefunction", "queue_on_teleport", "request", "http_request",
-          "writefile", "readfile", "appendfile", "isfile", "isfolder", "delfile", "makefolder", "listfiles",
+          "hookmetamethod", "hookfunction", "restorefunction", "isfunctionhooked",
+          "getnamecallmethod", "setnamecallmethod",
+          "gethui", "gethiddenui", "protectgui", "unprotectgui",
+          "gethiddenproperty", "sethiddenproperty", "isnetworkowner",
+          "setsimulationradius", "getsimulationradius",
+          "cloneref", "compareinstances", "getnilinstances", "getinstances",
+          "getgc", "checkcaller", "islclosure", "iscclosure", "newcclosure", "clonefunction",
+          "queue_on_teleport", "queueteleport", "request", "http_request", "httpget",
+          "writefile", "readfile", "appendfile", "loadfile", "dofile",
+          "isfile", "isfolder", "delfile", "delfolder", "makefolder", "listfiles",
           `"use strict";\n${jsBody}`
         );
 
@@ -901,8 +993,9 @@ print(root.Position)`;
           sandboxPrint,
           (...a) => pushLog("l-warn", "WARN", a.join(" ").slice(0, 220)),
           __type,
-          __type,
+          __luauTypeof,
           { wait: () => {}, spawn: (f) => f?.(), defer: (f) => f?.() },
+          debugLib,
           function(cls, parent) {
             const obj = {
               ClassName: cls,
@@ -924,22 +1017,27 @@ print(root.Position)`;
           { new: (xs,xo,ys,yo) => ({ xs,xo,ys,yo }) },
           { new: (s,o) => ({ s,o }) },
           tableLib, mathLib, osLib, () => performance.now() / 1000, __len, __iterPairs,
-          execGlobals.getgenv, execGlobals.getrenv, execGlobals.getsenv,
+          execGlobals.getgenv, execGlobals.getrenv, execGlobals.getsenv, execGlobals.getfenv, execGlobals.setfenv,
           execGlobals.identifyexecutor, execGlobals.getexecutorname,
           execGlobals.setclipboard, execGlobals.toclipboard,
           execGlobals.cleardrawcache, execGlobals.getscriptclosure, execGlobals.getscripthash, execGlobals.getscriptbytecode,
-          execGlobals.getrunningscripts, execGlobals.getloadedmodules, execGlobals.getreg,
-          execGlobals.getrawmetatable, execGlobals.setrawmetatable, execGlobals.setreadonly, execGlobals.isreadonly,
+          execGlobals.getrunningscripts, execGlobals.getloadedmodules, execGlobals.getscripts, execGlobals.getreg,
+          execGlobals.getrawmetatable, execGlobals.setrawmetatable, execGlobals.setreadonly, execGlobals.makereadonly, execGlobals.isreadonly,
           execGlobals.fireclickdetector, execGlobals.fireproximityprompt, execGlobals.fireprompt, execGlobals.firetouchinterest,
           execGlobals.firesignal, execGlobals.replicatesignal, execGlobals.getconnections,
-          execGlobals.hookmetamethod, execGlobals.hookfunction, execGlobals.getnamecallmethod,
-          execGlobals.gethui, execGlobals.protectgui, execGlobals.unprotectgui,
+          execGlobals.hookmetamethod, execGlobals.hookfunction, execGlobals.restorefunction, execGlobals.isfunctionhooked,
+          execGlobals.getnamecallmethod, execGlobals.setnamecallmethod,
+          execGlobals.gethui, execGlobals.gethiddenui, execGlobals.protectgui, execGlobals.unprotectgui,
           execGlobals.gethiddenproperty, execGlobals.sethiddenproperty, execGlobals.isnetworkowner,
-          execGlobals.cloneref, execGlobals.getnilinstances, execGlobals.getinstances,
-          execGlobals.getgc, execGlobals.checkcaller, execGlobals.islclosure, execGlobals.newcclosure,
-          execGlobals.clonefunction, execGlobals.queue_on_teleport, execGlobals.request, execGlobals.http_request,
-          execGlobals.writefile, execGlobals.readfile, execGlobals.appendfile, execGlobals.isfile,
-          execGlobals.isfolder, execGlobals.delfile, execGlobals.makefolder, execGlobals.listfiles
+          execGlobals.setsimulationradius, execGlobals.getsimulationradius,
+          execGlobals.cloneref, execGlobals.compareinstances, execGlobals.getnilinstances, execGlobals.getinstances,
+          execGlobals.getgc, execGlobals.checkcaller, execGlobals.islclosure, execGlobals.iscclosure,
+          execGlobals.newcclosure, execGlobals.clonefunction,
+          execGlobals.queue_on_teleport, execGlobals.queueteleport,
+          execGlobals.request, execGlobals.http_request, execGlobals.httpget,
+          execGlobals.writefile, execGlobals.readfile, execGlobals.appendfile, execGlobals.loadfile, execGlobals.dofile,
+          execGlobals.isfile, execGlobals.isfolder, execGlobals.delfile, execGlobals.delfolder,
+          execGlobals.makefolder, execGlobals.listfiles
         );
 
         badge.className = "badge ok";
