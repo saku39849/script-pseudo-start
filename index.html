@@ -3,602 +3,552 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>S9 Script Visual Previewer | 起動時のUI・機能を視覚化</title>
+  <title>S9 LUAU OBFUSCATOR PRO</title>
   <style>
     :root {
-      --bg: #0c0f17;
-      --card: #151a26;
-      --card2: #1c2333;
-      --text: #f2f6ff;
-      --muted: #98a4be;
-      --blue: #1c78ff;
-      --red: #e63048;
-      --green: #38d996;
-      --amber: #ffbe5c;
-      --border: rgba(255, 255, 255, 0.12);
+      --bg: #080a0f;
+      --card: #101522;
+      --card-2: #161d2f;
+      --line: rgba(255, 255, 255, 0.11);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --grad: linear-gradient(135deg, #ef4444 0%, #3b82f6 100%);
+      --grad-bg: linear-gradient(135deg, rgba(239, 68, 68, 0.16), rgba(59, 130, 246, 0.16));
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background:
-        radial-gradient(circle at 12% 10%, rgba(28, 120, 255, 0.2), transparent 40%),
-        radial-gradient(circle at 88% 90%, rgba(230, 48, 72, 0.2), transparent 40%),
-        var(--bg);
-      color: var(--text);
       min-height: 100vh;
-      padding: 16px 14px 56px;
+      padding: 14px;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(239, 68, 68, 0.16), transparent 42%),
+        radial-gradient(circle at 88% 12%, rgba(59, 130, 246, 0.18), transparent 45%),
+        var(--bg);
     }
-    .wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 14px; }
-    header {
-      background: linear-gradient(135deg, var(--blue), var(--red));
-      border-radius: 14px;
-      padding: 16px 18px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    .app {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      gap: 12px;
     }
-    header h1 { font-size: 18px; font-weight: 800; }
-    header p { font-size: 12px; opacity: 0.92; margin-top: 3px; }
-
     .card {
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
       padding: 14px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38);
     }
-    .meta-row {
+    .top {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
       flex-wrap: wrap;
-      margin-bottom: 8px;
-      font-size: 11px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--grad-bg);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .brand-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      background: var(--grad);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 0.8rem;
       color: var(--muted);
+      margin-top: 2px;
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 720px) {
+      .field-grid {
+        grid-template-columns: 220px 1fr;
+      }
+    }
+    label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    select, input[type="text"] {
+      width: 100%;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.88rem;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus, textarea:focus {
+      border-color: rgba(59, 130, 246, 0.7);
+    }
+    .btn {
+      border: 1px solid var(--line);
+      background: var(--card-2);
+      color: var(--text);
+      border-radius: 11px;
+      padding: 9px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:hover { opacity: 0.92; }
+    .btn-run {
+      background: var(--grad);
+      border: none;
+      color: #fff;
+      padding: 10px 18px;
+    }
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.82rem;
+    }
+    .status-msg { color: #93c5fd; font-weight: 600; }
+    .status-msg.ok { color: var(--ok); }
+    .status-msg.warn { color: var(--warn); }
+    .status-msg.err { color: var(--err); }
+    .diag {
+      margin-top: 8px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(251, 191, 36, 0.08);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      color: #fde68a;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      display: none;
+    }
+    .diag.show { display: block; }
+    .io-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    @media (min-width: 820px) {
+      .io-grid {
+        grid-template-columns: 1fr 1fr;
+      }
     }
     textarea {
       width: 100%;
-      height: 195px;
-      background: #0b0e15;
-      color: #dbe7ff;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 11px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
+      min-height: 320px;
+      background: #06080d;
+      color: #e2e8f0;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
       line-height: 1.5;
       resize: vertical;
       outline: none;
     }
-    textarea:focus { border-color: var(--blue); }
-
-    .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-    button {
-      border: none;
-      border-radius: 9px;
-      padding: 10px 14px;
-      font-size: 12px;
-      font-weight: 700;
-      color: #fff;
-      cursor: pointer;
-      transition: transform 0.08s, opacity 0.15s;
-    }
-    button:active { transform: scale(0.97); }
-    .btn-main { background: linear-gradient(135deg, var(--blue), var(--red)); flex: 1; min-width: 160px; }
-    .btn-sub { background: var(--card2); border: 1px solid var(--border); }
-
-    .section-title {
-      font-size: 13px;
-      font-weight: 800;
-      margin-bottom: 10px;
+    .foot-meta {
       display: flex;
-      align-items: center;
       justify-content: space-between;
       gap: 8px;
-    }
-    .pill {
-      font-size: 10px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: rgba(28, 120, 255, 0.16);
-      border: 1px solid rgba(28, 120, 255, 0.4);
-      color: #96c7ff;
-    }
-
-    /* スマホ画面風の起動プレビュー */
-    .phone-stage {
-      background: #090c12;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 14px;
-      position: relative;
-      min-height: 290px;
-      overflow: hidden;
-    }
-    .sim-hud-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-      font-size: 11px;
+      margin-top: 6px;
+      font-size: 0.75rem;
       color: var(--muted);
     }
-    .sim-toggle-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, var(--blue), var(--red));
-      display: grid;
-      place-items: center;
-      font-size: 11px;
-      font-weight: 900;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-      cursor: pointer;
-      user-select: none;
-    }
-    .sim-window {
-      max-width: 440px;
-      margin: 0 auto;
-      background: #141925;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 12px;
-      overflow: hidden;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
-    }
-    .sim-win-bar {
-      background: linear-gradient(90deg, var(--blue), var(--red));
-      padding: 9px 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      font-weight: 800;
-    }
-    .sim-win-body { padding: 12px; display: grid; gap: 9px; }
-    .sim-item {
-      background: #0d111a;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 8px;
-      padding: 8px 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      font-size: 12px;
-    }
-    .sim-switch {
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 800;
-      background: rgba(56, 217, 150, 0.18);
-      color: var(--green);
-      border: 1px solid rgba(56, 217, 150, 0.45);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .sim-switch.off {
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--muted);
-      border-color: rgba(255, 255, 255, 0.15);
-    }
-    .sim-action-chip {
-      display: inline-block;
-      background: rgba(28, 120, 255, 0.16);
-      border: 1px solid rgba(28, 120, 255, 0.35);
-      color: #a7cfff;
-      border-radius: 7px;
-      padding: 5px 9px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .sim-toast {
-      margin-top: 10px;
-      background: rgba(230, 48, 72, 0.14);
-      border: 1px solid rgba(230, 48, 72, 0.4);
-      color: #ffc2ca;
-      border-radius: 8px;
-      padding: 7px 10px;
-      font-size: 11px;
-    }
-
-    /* 機能カード一覧 */
-    .feat-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-      gap: 10px;
-    }
-    .feat-card {
-      background: #0d111a;
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 11px 12px;
-      display: grid;
-      gap: 5px;
-    }
-    .feat-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      font-weight: 800;
-    }
-    .feat-count {
-      font-size: 10px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(230, 48, 72, 0.18);
-      color: #ff9aa8;
-    }
-    .feat-desc { font-size: 11px; color: var(--muted); line-height: 1.45; }
-    .feat-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
-    .tag {
-      font-size: 10px;
-      background: rgba(255, 255, 255, 0.06);
-      color: #d7e3fa;
-      padding: 2px 6px;
-      border-radius: 5px;
-    }
-    .empty-msg { font-size: 12px; color: var(--muted); padding: 8px 0; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <h1>S9 Script Visual Previewer</h1>
-      <p>スクリプトを貼ると、起動時のUI画面イメージと搭載機能を視覚的に確認できます</p>
-    </header>
-
-    <div class="card">
-      <div class="meta-row">
-        <span id="statsText">0 文字 / 0 行</span>
-        <span id="modeText">視覚プレビュー準備完了</span>
+  <div class="app">
+    <div class="card top">
+      <div>
+        <div class="brand-title">S9 LUAU OBFUSCATOR PRO</div>
+        <div class="brand-sub">Roblox Executor (Delta / Luau) 向け 保護＆難読化ツール</div>
       </div>
-      <textarea id="codeInput" placeholder="ここにLuauスクリプトを貼って「起動イメージを見る」を押してください"></textarea>
-      <div class="btn-row">
-        <button class="btn-main" id="previewBtn" onclick="runVisualPreview()">起動イメージを見る</button>
-        <button class="btn-sub" onclick="loadHopSample()">サーバーホップ例</button>
-        <button class="btn-sub" onclick="loadHubSample()">Hub / UI例</button>
-        <button class="btn-sub" onclick="pasteText()">貼り付け</button>
-        <button class="btn-sub" onclick="clearAll()">クリア</button>
+      <div class="bar">
+        <button class="btn" id="btnSample">サンプル読込</button>
+        <button class="btn" id="btnClear">全消去</button>
       </div>
     </div>
 
-    <!-- 1. 起動時の画面プレビュー -->
     <div class="card">
-      <div class="section-title">
-        <span>起動時の画面プレビュー（UI構成イメージ）</span>
-        <span class="pill" id="uiSummaryPill">UI要素: 0件</span>
-      </div>
-      <div class="phone-stage">
-        <div class="sim-hud-top">
-          <div class="sim-toggle-btn" id="simToggle" title="UI開閉イメージ" onclick="toggleSimWindow()">UI</div>
-          <span id="simDeviceHint">タップでUI開閉イメージ切替</span>
+      <div class="field-grid">
+        <div>
+          <label for="level">難読化レベル</label>
+          <select id="level">
+            <option value="light">Light（高速・変数/コメント整理）</option>
+            <option value="standard" selected>Standard（推奨・文字列＋数値＋変数変換）</option>
+            <option value="heavy">Heavy（高強度・分割文字列＋式化＋ダミー）</option>
+          </select>
         </div>
-
-        <div class="sim-window" id="simWindow">
-          <div class="sim-win-bar">
-            <span id="simTitle">S9 Script Hub</span>
-            <span id="simBadge" style="font-size:10px;opacity:0.9;">PREVIEW</span>
-          </div>
-          <div class="sim-win-body" id="simBody">
-            <div class="empty-msg">スクリプトを貼って「起動イメージを見る」を押すと、ここにUIパーツや操作項目が並びます。</div>
-          </div>
+        <div>
+          <label for="keepList">保護する名前（カンマ区切り・壊したくない変数/関数/リモート名）</label>
+          <input id="keepList" type="text" placeholder="例: sakuHUB, toggleUI, RemoteEvent, CustomAPI" />
         </div>
-
-        <div class="sim-toast" id="simToast" style="display:none;"></div>
       </div>
+
+      <div class="status-row">
+        <div class="bar">
+          <button class="btn btn-run" id="btnRun">難読化を実行</button>
+          <button class="btn" id="btnCopy">出力コピー</button>
+          <button class="btn" id="btnSave">.lua 保存</button>
+        </div>
+        <div class="status-msg" id="status">待機中</div>
+      </div>
+
+      <div class="diag" id="diagBox"></div>
     </div>
 
-    <!-- 2. どんなスクリプトか分かる機能カード -->
-    <div class="card">
-      <div class="section-title">
-        <span>このスクリプトで使える機能一覧</span>
-        <span class="pill" id="featSummaryPill">検出機能: 0種</span>
+    <div class="io-grid">
+      <div class="card">
+        <label for="inputBox">入力コード（Luau）</label>
+        <textarea id="inputBox" placeholder="-- ここにRoblox用Luauスクリプトを貼り付けてください"></textarea>
+        <div class="foot-meta">
+          <span id="inMeta">0 文字 / 0 行</span>
+          <span>Source</span>
+        </div>
       </div>
-      <div class="feat-grid" id="featGrid">
-        <div class="empty-msg">まだ解析されていません。</div>
+
+      <div class="card">
+        <label for="outputBox">出力コード（Obfuscated Luau）</label>
+        <textarea id="outputBox" readonly placeholder="-- ここに難読化後のスクリプトが出力されます"></textarea>
+        <div class="foot-meta">
+          <span id="outMeta">0 文字 / 0 行 / 比率 0%</span>
+          <span>Protected Output</span>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
-    const HOP_SAMPLE = `-- saku_サーバーホップ UIサンプル
-local Players = game:GetService("Players")
-local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
+    (() => {
+      const $ = (id) => document.getElementById(id);
 
-local title = "saku_サーバーホップ"
-local autoHop = false
-local lowServer = true
+      const LUA_KEYWORDS = new Set([
+        "and", "break", "do", "else", "elseif", "end", "false", "for",
+        "function", "goto", "if", "in", "local", "nil", "not", "or",
+        "repeat", "return", "then", "true", "until", "while", "continue"
+      ]);
 
-local function hopLowestServer()
-  print("低人数サーバーを検索中...")
-  TeleportService:Teleport(game.PlaceId)
-end
+      const DEFAULT_PROTECTED = new Set([
+        "game", "workspace", "script", "shared", "_G", "_VERSION",
+        "task", "wait", "delay", "spawn", "elapsedTime", "tick", "time",
+        "Instance", "Vector3", "Vector2", "CFrame", "Color3", "BrickColor",
+        "UDim", "UDim2", "TweenInfo", "Ray", "Region3", "Enum", "typeof",
+        "type", "tostring", "tonumber", "pairs", "ipairs", "next", "select",
+        "unpack", "pcall", "xpcall", "error", "warn", "print", "require",
+        "loadstring", "getfenv", "setfenv", "rawget", "rawset", "rawequal",
+        "getmetatable", "setmetatable", "math", "table", "string", "bit32",
+        "coroutine", "os", "debug", "utf8", "buffer", "Drawing",
+        "getrawmetatable", "setrawmetatable", "isreadonly", "setreadonly",
+        "hookmetamethod", "hookfunction", "restorefunction",
+        "fireclickdetector", "fireproximityprompt", "firesignal",
+        "getconnections", "getgc", "getnilinstances", "getinstances",
+        "getscripts", "getrunningscripts", "getloadedmodules", "getscriptclosure",
+        "checkcaller", "newcclosure", "clonefunction", "islclosure", "iscclosure",
+        "identifyexecutor", "getexecutorname", "request", "http_request"
+      ]);
 
-local function hopRandomServer()
-  print("別サーバーへ移動中...")
-  TeleportService:TeleportToPlaceInstance(game.PlaceId, "sample-job-id")
-end`;
-
-    const HUB_SAMPLE = `-- sakuHUB UI・ESP・TPサンプル
-local guiTitle = "sakuHUB Mobile"
-local espToggle = true
-local autoCollect = false
-local tpCrown = true
-
-local function doTeleport()
-  local root = workspace.CurrentCamera
-  print("TP実行")
-end
-
-local function scanTargets()
-  local line = Drawing.new("Line")
-  line.Visible = true
-end`;
-
-    const FEATURE_RULES = [
-      {
-        key: "server_hop",
-        name: "サーバーホップ / テレポート",
-        desc: "別サーバーへの移動、低人数・空きサーバー検索、テレポート後の再実行予約を行います。",
-        re: /\b(TeleportService|TeleportToPlaceInstance|Teleport|queue_on_teleport|queueteleport|ServerHop|HopServer|JobId)\b/gi
-      },
-      {
-        key: "ui_gui",
-        name: "画面UI / メニュー操作",
-        desc: "ScreenGui・ボタン・トグル・通知など、画面上の操作パネルや表示を出します。",
-        re: /\b(ScreenGui|TextButton|ImageButton|TextLabel|Frame|ScrollingFrame|TweenService|SetCore|Notify|Notification|gethui|protectgui)\b/gi
-      },
-      {
-        key: "esp_draw",
-        name: "ESP / ライン・位置表示",
-        desc: "Drawingやハイライト・ビームなどで、対象の位置や線・枠を画面に表示します。",
-        re: /\b(Drawing\.new|Highlight|Beam|BillboardGui|BoxHandleAdornment|cleardrawcache)\b/gi
-      },
-      {
-        key: "tp_move",
-        name: "テレポート / 座標移動",
-        desc: "キャラクターやパーツを特定座標（CFrame / Vector3 / Position）へ移動させます。",
-        re: /\b(CFrame|Vector3|HumanoidRootPart|PivotTo|MoveTo|Position)\b/gi
-      },
-      {
-        key: "auto_interact",
-        name: "自動操作 / 発火・取得",
-        desc: "クリック検出・プロンプト・タッチ判定・シグナル発火やループによる自動処理を行います。",
-        re: /\b(fireclickdetector|fireproximityprompt|firetouchinterest|firesignal|getconnections|FireServer|InvokeServer)\b/gi
-      },
-      {
-        key: "file_save",
-        name: "設定・データの保存/読込",
-        desc: "位置や設定値などをローカルファイルへ保存したり読み込んだりします。",
-        re: /\b(writefile|readfile|appendfile|isfile|isfolder|makefolder|listfiles|delfile)\b/gi
-      },
-      {
-        key: "hook_meta",
-        name: "関数フック / メタテーブル操作",
-        desc: "内部関数やメタテーブル（__namecall / __index など）を監視・書き換えします。",
-        re: /\b(hookmetamethod|hookfunction|getrawmetatable|setrawmetatable|setreadonly|getnamecallmethod|checkcaller|getgenv)\b/gi
-      },
-      {
-        key: "net_http",
-        name: "外部通信 / サーバー一覧取得",
-        desc: "HTTPリクエストやJSON変換を使って外部APIやサーバー情報を取得します。",
-        re: /\b(request|http_request|httpget|HttpService|JSONEncode|JSONDecode)\b/gi
+      function setStatus(text, type = "") {
+        const el = $("status");
+        el.textContent = text;
+        el.className = "status-msg" + (type ? " " + type : "");
       }
-    ];
 
-    const codeInput = document.getElementById("codeInput");
-    codeInput.addEventListener("input", updateStats);
+      function updateMeta() {
+        const src = $("inputBox").value;
+        const out = $("outputBox").value;
+        const inLines = src ? src.split("\n").length : 0;
+        const outLines = out ? out.split("\n").length : 0;
+        const ratio = src.length > 0 ? Math.round((out.length / src.length) * 100) : 0;
+        $("inMeta").textContent = `${src.length.toLocaleString()} 文字 / ${inLines.toLocaleString()} 行`;
+        $("outMeta").textContent = `${out.length.toLocaleString()} 文字 / ${outLines.toLocaleString()} 行 / 比率 ${ratio}%`;
+      }
 
-    function updateStats() {
-      const v = codeInput.value;
-      const chars = v.length;
-      const lines = chars === 0 ? 0 : v.split(/\r?\n/).length;
-      document.getElementById("statsText").textContent = `${chars.toLocaleString()} 文字 / ${lines.toLocaleString()} 行`;
-      document.getElementById("modeText").textContent = chars > 30000
-        ? "長文スクリプト（軽量プレビュー解析）"
-        : "標準プレビュー解析";
-    }
-
-    function toggleSimWindow() {
-      const win = document.getElementById("simWindow");
-      win.style.display = win.style.display === "none" ? "block" : "none";
-    }
-
-    function extractTitle(code) {
-      const head = code.slice(0, 2500);
-      const commentTitle = head.match(/--\s*([^\n=*-]{3,36})/);
-      const varTitle = head.match(/(?:title|Title|hubName|HubName|guiName)\s*=\s*["']([^"'\n]{2,32})["']/);
-      if (varTitle) return varTitle[1];
-      if (commentTitle) return commentTitle[1].trim();
-      return "起動スクリプト UIイメージ";
-    }
-
-    function extractUiItems(code) {
-      const items = [];
-      const seen = new Set();
-      const scanText = code.slice(0, 60000);
-
-      // 1. 変数名やラベルっぽい文字列を抽出
-      const boolVars = [...scanText.matchAll(/\b(?:local\s+)?([A-Za-z0-9_]+)\s*=\s*(true|false)\b/g)];
-      for (const m of boolVars) {
-        const label = m[1];
-        if (!seen.has(label)) {
-          seen.add(label);
-          items.push({ kind: "toggle", label, state: m[2] === "true" });
+      function checkSyntaxHints(code) {
+        const warnings = [];
+        const openers = (code.match(/\b(function|if|for|while|do|repeat)\b/g) || []).length;
+        const closers = (code.match(/\b(end|until)\b/g) || []).length;
+        if (Math.abs(openers - closers) > 2) {
+          warnings.push(`ブロック数に差があります（開始系: ${openers} / 終了系: ${closers}）。元の構文エラーがないか確認してください。`);
         }
-        if (items.length >= 8) break;
-      }
-
-      // 2. 関数名からボタン・アクション候補を抽出
-      const fnMatches = [...scanText.matchAll(/\bfunction\s+([A-Za-z0-9_]+)\s*\(/g)];
-      for (const m of fnMatches) {
-        const fnName = m[1];
-        if (!fnName.startsWith("_") && !seen.has(fnName)) {
-          seen.add(fnName);
-          items.push({ kind: "action", label: fnName });
+        const parenDiff = (code.match(/\(/g) || []).length - (code.match(/\)/g) || []).length;
+        if (parenDiff !== 0) {
+          warnings.push(`丸括弧 "(" / ")" の数が一致していません（差: ${parenDiff}）。`);
         }
-        if (items.length >= 12) break;
-      }
-
-      // 3. UI要素キーワードの補完
-      const uiWords = ["ScreenGui", "TextButton", "ImageButton", "TextLabel", "Frame", "ScrollingFrame"];
-      for (const w of uiWords) {
-        if (scanText.includes(w) && !seen.has(w)) {
-          seen.add(w);
-          items.push({ kind: "ui", label: w });
+        const braceDiff = (code.match(/\{/g) || []).length - (code.match(/\}/g) || []).length;
+        if (braceDiff !== 0) {
+          warnings.push(`波括弧 "{" / "}" の数が一致していません（差: ${braceDiff}）。`);
         }
-        if (items.length >= 14) break;
+        return warnings;
       }
 
-      return items;
-    }
+      function stripComments(src) {
+        // 文字列リテラルを仮保護してからコメントを除去
+        const strings = [];
+        let temp = src.replace(/(["'])(?:\\.|(?!\1)[^\r\n])*\1/g, (m) => {
+          strings.push(m);
+          return `__S9_STR_${strings.length - 1}__`;
+        });
+        temp = temp.replace(/--\[\[[\s\S]*?\]\]/g, " ");
+        temp = temp.replace(/--[^\r\n]*/g, "");
+        return temp.replace(/__S9_STR_(\d+)__/g, (_, i) => strings[Number(i)]);
+      }
 
-    function detectFeatures(code) {
-      const scanText = code.slice(0, 120000);
-      const found = [];
-      for (const rule of FEATURE_RULES) {
-        rule.re.lastIndex = 0;
-        const matches = scanText.match(rule.re);
-        if (matches && matches.length > 0) {
-          const uniqueSample = [...new Set(matches.map(x => x.trim()))].slice(0, 5);
-          found.push({
-            name: rule.name,
-            desc: rule.desc,
-            count: matches.length,
-            tags: uniqueSample
+      function encodeBytes(str, seed, key) {
+        const out = [];
+        for (let i = 0; i < str.length; i++) {
+          const code = str.charCodeAt(i) & 0xff;
+          const mixed = (((code + seed + (i * 3)) & 0xff) ^ (key & 0xff)) & 0xff;
+          out.push(mixed);
+        }
+        return out;
+      }
+
+      function numberToExpr(num, heavy) {
+        if (!Number.isInteger(num) || num < 0 || num > 99999) return String(num);
+        const delta = Math.floor(Math.random() * 40) + 5;
+        if (heavy && Math.random() < 0.5) {
+          const a = num ^ delta;
+          return `bit32.bxor(${a},${delta})`;
+        }
+        if (Math.random() < 0.5) {
+          return `(${num + delta}-${delta})`;
+        }
+        return `(${Math.max(0, num - delta)}+${delta})`;
+      }
+
+      function obfuscate(rawSource, level, extraKeepText) {
+        const warnings = checkSyntaxHints(rawSource);
+        const diagBox = $("diagBox");
+        if (warnings.length > 0) {
+          diagBox.innerHTML = warnings.map(w => "• " + w).join("<br>");
+          diagBox.classList.add("show");
+        } else {
+          diagBox.classList.remove("show");
+          diagBox.innerHTML = "";
+        }
+
+        if (!rawSource.trim()) {
+          return { code: "-- 入力コードが空です", warnings };
+        }
+
+        const keep = new Set(DEFAULT_PROTECTED);
+        extraKeepText
+          .split(",")
+          .map(s => s.trim())
+          .filter(Boolean)
+          .forEach(name => keep.add(name));
+
+        const seed = Math.floor(Math.random() * 60) + 13;
+        const key = Math.floor(Math.random() * 180) + 31;
+        const tag = Math.floor(Math.random() * 9000) + 1000;
+        const decName = `_S9d_${tag}`;
+        const tblName = `_S9t_${tag}`;
+
+        let code = stripComments(rawSource);
+
+        // 1. 文字列リテラル抽出＆難読化
+        const stringLiterals = [];
+        code = code.replace(/(["'])(?:\\.|(?!\1)[^\r\n])*\1/g, (match) => {
+          const quote = match[0];
+          const inner = match.slice(1, -1).replace(/\\(.)/g, (_, ch) => {
+            if (ch === "n") return "\n";
+            if (ch === "r") return "\r";
+            if (ch === "t") return "\t";
+            return ch;
+          });
+          stringLiterals.push({ quote, inner });
+          return `__S9_LIT_${stringLiterals.length - 1}__`;
+        });
+
+        // 2. 数値リテラル変換（Standard / Heavy）
+        if (level === "standard" || level === "heavy") {
+          code = code.replace(/\b(\d{1,5})\b/g, (m, digits, offset, full) => {
+            // __S9_LIT_0__ のインデックス部分は触らない
+            const before = full.slice(Math.max(0, offset - 8), offset);
+            if (before === "__S9_LIT_") return m;
+            const after = full.slice(offset + m.length, offset + m.length + 2);
+            if (after === "__") return m;
+            return numberToExpr(Number(digits), level === "heavy");
           });
         }
-      }
-      return found;
-    }
 
-    function runVisualPreview() {
-      const code = codeInput.value;
-      const simBody = document.getElementById("simBody");
-      const simTitle = document.getElementById("simTitle");
-      const simToast = document.getElementById("simToast");
-      const featGrid = document.getElementById("featGrid");
+        // 3. 識別子リネーム（プロパティアクセス .foo / :bar と保護語は除外）
+        const identMap = new Map();
+        let identIdx = 0;
 
-      document.getElementById("simWindow").style.display = "block";
-      simToast.style.display = "none";
+        code = code.replace(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (match, word, offset, full) => {
+          if (word.startsWith("__S9_LIT_")) return match;
+          const prev = full[offset - 1] || "";
+          if (prev === "." || prev === ":") return match;
+          if (LUA_KEYWORDS.has(word) || keep.has(word)) return match;
+          if (level === "light") return match;
 
-      if (!code.trim()) {
-        simTitle.textContent = "起動スクリプト UIイメージ";
-        simBody.innerHTML = `<div class="empty-msg">コードが空です。スクリプトを貼ってください。</div>`;
-        featGrid.innerHTML = `<div class="empty-msg">検出された機能はありません。</div>`;
-        document.getElementById("uiSummaryPill").textContent = "UI要素: 0件";
-        document.getElementById("featSummaryPill").textContent = "検出機能: 0種";
-        return;
-      }
-
-      const title = extractTitle(code);
-      const uiItems = extractUiItems(code);
-      const features = detectFeatures(code);
-
-      simTitle.textContent = title;
-      document.getElementById("uiSummaryPill").textContent = `UI要素: ${uiItems.length}件`;
-      document.getElementById("featSummaryPill").textContent = `検出機能: ${features.length}種`;
-
-      if (uiItems.length === 0) {
-        simBody.innerHTML = `
-          <div class="sim-item">
-            <span>バックグラウンド実行 / コマンド・処理メインのスクリプト</span>
-            <span class="sim-action-chip">AUTO</span>
-          </div>`;
-      } else {
-        simBody.innerHTML = uiItems.map((it, idx) => {
-          if (it.kind === "toggle") {
-            const cls = it.state ? "sim-switch" : "sim-switch off";
-            const txt = it.state ? "ON" : "OFF";
-            return `
-              <div class="sim-item">
-                <span>${it.label}</span>
-                <span class="${cls}" data-idx="${idx}" onclick="flipSwitch(this)">${txt}</span>
-              </div>`;
+          if (!identMap.has(word)) {
+            identMap.set(word, `_v${identIdx.toString(36)}_${tag}`);
+            identIdx++;
           }
-          if (it.kind === "action") {
-            return `
-              <div class="sim-item">
-                <span>実行アクション</span>
-                <span class="sim-action-chip" onclick="showSimToast('${it.label}() を押したときのイメージ動作')">${it.label}()</span>
-              </div>`;
-          }
-          return `
-            <div class="sim-item">
-              <span>UIパーツ検出</span>
-              <span class="sim-action-chip">${it.label}</span>
-            </div>`;
-        }).join("");
-      }
+          return identMap.get(word);
+        });
 
-      if (features.length === 0) {
-        featGrid.innerHTML = `<div class="empty-msg">一般的な変数・関数処理で構成されたスクリプトです。</div>`;
-      } else {
-        featGrid.innerHTML = features.map(f => `
-          <div class="feat-card">
-            <div class="feat-head">
-              <span>${f.name}</span>
-              <span class="feat-count">${f.count}箇所</span>
-            </div>
-            <div class="feat-desc">${f.desc}</div>
-            <div class="feat-tags">
-              ${f.tags.map(t => `<span class="tag">${t}</span>`).join("")}
-            </div>
-          </div>`).join("");
-      }
-    }
+        // 4. 抽出しておいた文字列をバイト配列デコーダ呼び出しへ置換
+        let usedDecoder = false;
+        if (level === "standard" || level === "heavy") {
+          code = code.replace(/__S9_LIT_(\d+)__/g, (_, idxStr) => {
+            const item = stringLiterals[Number(idxStr)];
+            if (!item || item.inner.length === 0) return '""';
+            usedDecoder = true;
 
-    function flipSwitch(el) {
-      const isOn = !el.classList.contains("off");
-      if (isOn) {
-        el.classList.add("off");
-        el.textContent = "OFF";
-        showSimToast(`${el.previousElementSibling.textContent} を OFF に切替`);
-      } else {
-        el.classList.remove("off");
-        el.textContent = "ON";
-        showSimToast(`${el.previousElementSibling.textContent} を ON に切替`);
-      }
-    }
+            if (level === "heavy" && item.inner.length >= 6) {
+              const mid = Math.floor(item.inner.length / 2);
+              const p1 = encodeBytes(item.inner.slice(0, mid), seed, key);
+              const p2 = encodeBytes(item.inner.slice(mid), seed, key);
+              return `(${decName}({${p1.join(",")}})..${decName}({${p2.join(",")}}))`;
+            }
 
-    function showSimToast(msg) {
-      const toast = document.getElementById("simToast");
-      toast.style.display = "block";
-      toast.textContent = `プレビュー操作: ${msg}`;
-    }
-
-    function loadHopSample() {
-      codeInput.value = HOP_SAMPLE;
-      updateStats();
-      runVisualPreview();
-    }
-
-    function loadHubSample() {
-      codeInput.value = HUB_SAMPLE;
-      updateStats();
-      runVisualPreview();
-    }
-
-    async function pasteText() {
-      try {
-        const t = await navigator.clipboard.readText();
-        if (t) {
-          codeInput.value = t;
-          updateStats();
+            const bytes = encodeBytes(item.inner, seed, key);
+            return `${decName}({${bytes.join(",")}})`;
+          });
+        } else {
+          code = code.replace(/__S9_LIT_(\d+)__/g, (_, idxStr) => {
+            const item = stringLiterals[Number(idxStr)];
+            return item ? JSON.stringify(item.inner) : '""';
+          });
         }
-      } catch {
-        alert("入力欄を長押しして貼り付けてください。");
+
+        const decoderCode = usedDecoder
+          ? [
+              `local function ${decName}(${tblName})`,
+              `  local _r={}`,
+              `  for _i=1,#${tblName} do`,
+              `    local _x=bit32.bxor(${tblName}[_i],${key})`,
+              `    local _b=(_x-${seed}-((_i-1)*3))%256`,
+              `    _r[_i]=string.char(_b)`,
+              `  end`,
+              `  return table.concat(_r)`,
+              `end`
+            ].join("\n")
+          : "";
+
+        const heavyGuard = level === "heavy"
+          ? [
+              `local _g_${tag}=(${seed}+${key})`,
+              `if _g_${tag}<0 then local _z=0 _z=_z+1 end`
+            ].join("\n")
+          : "";
+
+        const header = `-- S9 LUAU OBFUSCATOR PRO [${level.toUpperCase()}]`;
+        const finalCode = [header, heavyGuard, decoderCode, code.trim()]
+          .filter(Boolean)
+          .join("\n\n");
+
+        return { code: finalCode, warnings };
       }
-    }
 
-    function clearAll() {
-      codeInput.value = "";
-      updateStats();
-      runVisualPreview();
-    }
+      $("btnRun").addEventListener("click", () => {
+        const start = performance.now();
+        try {
+          const { code, warnings } = obfuscate(
+            $("inputBox").value,
+            $("level").value,
+            $("keepList").value
+          );
+          $("outputBox").value = code;
+          updateMeta();
+          const elapsed = (performance.now() - start).toFixed(1);
+          if (warnings.length > 0) {
+            setStatus(`完了（${elapsed}ms・警告 ${warnings.length}件）`, "warn");
+          } else {
+            setStatus(`変換完了（${elapsed}ms）`, "ok");
+          }
+        } catch (err) {
+          setStatus("変換中にエラーが発生しました: " + err.message, "err");
+        }
+      });
 
-    updateStats();
+      $("btnCopy").addEventListener("click", async () => {
+        const val = $("outputBox").value;
+        if (!val) {
+          setStatus("コピーする出力がありません", "warn");
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(val);
+          setStatus("出力コードをコピーしました", "ok");
+        } catch {
+          $("outputBox").select();
+          document.execCommand("copy");
+          setStatus("出力コードをコピーしました", "ok");
+        }
+      });
+
+      $("btnSave").addEventListener("click", () => {
+        const val = $("outputBox").value;
+        if (!val) {
+          setStatus("保存する出力がありません", "warn");
+          return;
+        }
+        const blob = new Blob([val], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "s9_protected.lua";
+        a.click();
+        URL.revokeObjectURL(url);
+        setStatus("s9_protected.lua を保存しました", "ok");
+      });
+
+      $("btnSample").addEventListener("click", () => {
+        $("inputBox").value = [
+          'local Players = game:GetService("Players")',
+          'local lp = Players.LocalPlayer',
+          'local hubName = "sakuHUB"',
+          'local maxDist = 18',
+          '',
+          'local function alert(msg)',
+          '    warn("[" .. hubName .. "] " .. msg .. " (" .. tostring(maxDist) .. "m)")',
+          'end',
+          '',
+          'if lp then',
+          '    alert("Initialized for " .. lp.Name)',
+          'end'
+        ].join("\n");
+        updateMeta();
+        setStatus("サンプルを読み込みました", "ok");
+      });
+
+      $("btnClear").addEventListener("click", () => {
+        $("inputBox").value = "";
+        $("outputBox").value = "";
+        $("diagBox").classList.remove("show");
+        $("diagBox").innerHTML = "";
+        updateMeta();
+        setStatus("クリアしました");
+      });
+
+      $("inputBox").addEventListener("input", updateMeta);
+      updateMeta();
+    })();
   </script>
 </body>
 </html>
