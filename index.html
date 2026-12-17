@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S9 Universal Script Runner | Executor & Client 起動・詰まり検知</title>
+  <style>
+    :root {
+      --bg: #0c0f17;
+      --card: #151a26;
+      --card2: #1c2333;
+      --text: #f2f6ff;
+      --muted: #98a4be;
+      --blue: #1c78ff;
+      --red: #e63048;
+      --green: #38d996;
+      --amber: #ffbe5c;
+      --border: rgba(255, 255, 255, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      background:
+        radial-gradient(circle at 10% 8%, rgba(28, 120, 255, 0.18), transparent 38%),
+        radial-gradient(circle at 90% 90%, rgba(230, 48, 72, 0.18), transparent 38%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px 14px 48px;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; display: grid; gap: 14px; }
+    header {
+      background: linear-gradient(135deg, var(--blue), var(--red));
+      border-radius: 14px;
+      padding: 15px 18px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    header h1 { font-size: 18px; font-weight: 800; }
+    header p { font-size: 12px; opacity: 0.92; margin-top: 3px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    textarea {
+      width: 100%;
+      height: 205px;
+      background: #0b0e15;
+      color: #dbe7ff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--blue); }
+
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    button {
+      border: none;
+      border-radius: 9px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.08s;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-run { background: linear-gradient(135deg, var(--blue), var(--red)); flex: 1; min-width: 150px; }
+    .btn-sub { background: var(--card2); border: 1px solid var(--border); }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(28,120,255,0.18);
+      border: 1px solid rgba(28,120,255,0.45);
+      color: #8cc2ff;
+    }
+    .badge.err {
+      background: rgba(230,48,72,0.2);
+      border-color: rgba(230,48,72,0.6);
+      color: #ff7a8a;
+    }
+    .badge.ok {
+      background: rgba(56,217,150,0.16);
+      border-color: rgba(56,217,150,0.5);
+      color: var(--green);
+    }
+
+    .err-box {
+      background: rgba(230, 48, 72, 0.12);
+      border: 1px solid rgba(230, 48, 72, 0.45);
+      border-radius: 10px;
+      padding: 11px 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+    .err-box.hidden { display: none; }
+    .err-box b { color: #ff8594; display: block; margin-bottom: 3px; }
+    .err-hint { color: var(--amber); margin-top: 6px; font-size: 11px; }
+
+    .log-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .log-title { font-size: 12px; font-weight: 800; color: var(--muted); }
+    .btn-copy {
+      padding: 5px 10px;
+      font-size: 11px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+    .log-box {
+      background: #0b0e15;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      max-height: 270px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      display: grid;
+      gap: 5px;
+    }
+    .log-line { line-height: 1.45; border-bottom: 1px solid rgba(255,255,255,0.04); padding-bottom: 4px; }
+    .l-step { color: #8ec2ff; }
+    .l-ok { color: var(--green); }
+    .l-warn { color: var(--amber); }
+    .l-err { color: #ff7a8a; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>S9 Universal Script Runner</h1>
+      <p>どんなエグゼキューター側・クライアント側スクリプトでも起動し、詰まりやエラーを検知</p>
+    </header>
+
+    <div class="card">
+      <textarea id="codeInput" placeholder="エグゼキューター用・クライアント用スクリプトをここに貼って「スクリプト起動」を押してください"></textarea>
+      <div class="btn-row">
+        <button class="btn-run" onclick="runScript()">スクリプト起動</button>
+        <button class="btn-sub" onclick="loadExecSample()">Execサンプル</button>
+        <button class="btn-sub" onclick="loadClientSample()">Clientサンプル</button>
+        <button class="btn-sub" onclick="pasteCode()">貼り付け</button>
+        <button class="btn-sub" onclick="clearLogs()">ログ消去</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="status-bar">
+        <span class="badge" id="runBadge">待機中</span>
+        <span style="font-size:11px;color:var(--muted);" id="stopInfo">停止位置: -</span>
+      </div>
+
+      <div class="err-box hidden" id="errBox">
+        <b id="errTitle">エラー検出</b>
+        <div id="errDetail"></div>
+        <div class="err-hint" id="errHint"></div>
+      </div>
+
+      <div class="log-head">
+        <div class="log-title">実行トレース / エラーログ</div>
+        <button class="btn-copy" onclick="copyReport()">ログ＆エラーをコピー</button>
+      </div>
+      <div class="log-box" id="logBox">
+        <div class="log-line l-step">[READY] スクリプトを入力して「スクリプト起動」を押してください。</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const EXEC_SAMPLE = `-- エグゼキューター系サンプル（メタテーブル / ClickDetector / ループ / ファイル）
+local items = {}
+table.insert(items, "Crown")
+table.insert(items, "Ruby")
+print("items count:", #items, "first:", items[1])
+
+local t = { hp = 100 }
+local mt = getrawmetatable(t)
+setreadonly(mt, false)
+print("readonly:", isreadonly(mt))
+
+writefile("s9_test_pos.txt", "10,20,30")
+print("saved:", readfile("s9_test_pos.txt"))
+
+local cd = workspace:FindFirstChild("ButtonClickDetector")
+-- 存在しないClickDetectorに対して発火しようとして詰まる例
+fireclickdetector(cd)`;
+
+    const CLIENT_SAMPLE = `-- クライアント系サンプル
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local player = Players.LocalPlayer
+local gui = Instance.new("ScreenGui", player.PlayerGui)
+print("GUI作成成功:", gui.Name)
+local char = player.Character
+-- Characterが未ロード(nil)のままHumanoidRootPartへアクセスして詰まる例
+local root = char.HumanoidRootPart
+print(root.Position)`;
+
+    function pushLog(cls, tag, msg) {
+      const box = document.getElementById("logBox");
+      const div = document.createElement("div");
+      div.className = `log-line ${cls}`;
+      div.textContent = `[${tag}] ${msg}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearLogs() {
+      document.getElementById("logBox").innerHTML = "";
+      document.getElementById("errBox").classList.add("hidden");
+      document.getElementById("runBadge").className = "badge";
+      document.getElementById("runBadge").textContent = "待機中";
+      document.getElementById("stopInfo").textContent = "停止位置: -";
+    }
+
+    function loadExecSample() {
+      document.getElementById("codeInput").value = EXEC_SAMPLE;
+      runScript();
+    }
+
+    function loadClientSample() {
+      document.getElementById("codeInput").value = CLIENT_SAMPLE;
+      runScript();
+    }
+
+    async function pasteCode() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) document.getElementById("codeInput").value = text;
+      } catch {
+        alert("入力欄を長押しして貼り付けてください。");
+      }
+    }
+
+    async function copyReport() {
+      const status = document.getElementById("runBadge").textContent;
+      const stop = document.getElementById("stopInfo").textContent;
+      const errVisible = !document.getElementById("errBox").classList.contains("hidden");
+      const errText = errVisible
+        ? `${document.getElementById("errTitle").textContent}\n${document.getElementById("errDetail").textContent}\n${document.getElementById("errHint").textContent}\n\n`
+        : "";
+      const logs = [...document.getElementById("logBox").children].map(el => el.textContent).join("\n");
+      const full = `状態: ${status} (${stop})\n\n${errText}[ログ]\n${logs}`;
+      try {
+        await navigator.clipboard.writeText(full);
+        pushLog("OK", "COPY", "エラーとログをクリップボードにコピーしました。");
+      } catch {
+        alert("コピーに失敗しました。ログ枠を長押しして選択してください。");
+      }
+    }
+
+    function guessLineNumber(code, rawMsg) {
+      const lines = code.split(/\r?\n/);
+      const nilMatch = rawMsg.match(/Cannot read properties of (null|undefined) \(reading '([^']+)'\)/i);
+      if (nilMatch) {
+        const prop = nilMatch[2];
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].includes(`.${prop}`) || lines[i].includes(`["${prop}"]`) || lines[i].includes(`['${prop}']`)) {
+            return { line: i + 1, text: lines[i].trim() };
+          }
+        }
+      }
+      const refMatch = rawMsg.match(/([A-Za-z0-9_]+) is not defined/);
+      if (refMatch) {
+        const sym = refMatch[1];
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].includes(sym)) {
+            return { line: i + 1, text: lines[i].trim() };
+          }
+        }
+      }
+      const callMatch = rawMsg.match(/([A-Za-z0-9_]+) is not a function/);
+      if (callMatch) {
+        const fn = callMatch[1];
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].includes(fn)) {
+            return { line: i + 1, text: lines[i].trim() };
+          }
+        }
+      }
+      return null;
+    }
+
+    function makeHint(msg) {
+      if (/is not defined/i.test(msg)) {
+        return "原因ヒント: 定義されていない変数・サービス・エグゼキューター関数が呼ばれています。スペルや環境対応を確認してください。";
+      }
+      if (/Cannot read properties of (null|undefined)/i.test(msg)) {
+        return "原因ヒント: 取得結果が nil（存在しない・未ロード）のままプロパティやメソッドを読んで詰まっています。nilチェックや WaitForChild / CharacterAdded の待機を検討してください。";
+      }
+      if (/is not a function/i.test(msg)) {
+        return "原因ヒント: 関数ではない値（nil やテーブルなど）を関数として呼び出しています。";
+      }
+      if (/Unexpected|SyntaxError|missing/i.test(msg)) {
+        return "原因ヒント: 括弧・引用符・endの閉じ忘れなどの構文エラーで止まっています。";
+      }
+      if (/Loop guard/i.test(msg)) {
+        return "原因ヒント: ループ条件が抜けないため安全装置で停止しました。";
+      }
+      return "原因ヒント: 停止直前の行で取得している値や呼び出し元が想定通りか確認してください。";
+    }
+
+    // Luau -> JS 変換（エグゼキューター・クライアント構文を幅広く吸収）
+    function transpileLuauToJs(src) {
+      let s = src
+        .replace(/\r\n/g, "\n")
+        .replace(/--\[\[[\s\S]*?\]\]/g, "")
+        .replace(/--[^\n]*/g, "")
+        // #arr の長さ演算子を __len(arr) に変換
+        .replace(/#([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g, "__len($1)")
+        // 数値 for ループ: for i = 1, 10, 2 do -> for (let i = 1; i <= 10; i += 2) {
+        .replace(
+          /\bfor\s+([A-Za-z0-9_]+)\s*=\s*([^,\n]+),\s*([^,\n]+)(?:,\s*([^\n]+?))?\s+do\b/g,
+          (_, v, start, end, step) => {
+            const st = step ? step.trim() : "1";
+            return `for (let ${v} = ${start.trim()}; ${v} <= ${end.trim()}; ${v} += (${st})) {`;
+          }
+        )
+        // generic for ループ: for k, v in pairs(tbl) do / ipairs(tbl) do
+        .replace(
+          /\bfor\s+([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_]+)\s+in\s+(?:ipairs|pairs)\(([^)\n]+)\)\s+do\b/g,
+          (_, k, v, iter) => `for (const [${k}, ${v}] of __iterPairs(${iter.trim()})) {`
+        )
+        .replace(/\blocal\s+/g, "let ")
+        .replace(/\bfunction\s+([A-Za-z0-9_.:]+)\s*\(([^)]*)\)/g, (_, fn, args) => {
+          const cleanFn = fn.replace(/:/g, "_");
+          return `function ${cleanFn}(${args}) {`;
+        })
+        .replace(/\belseif\b/g, "} else if")
+        .replace(/\bthen\b/g, "{")
+        .replace(/\belse\b/g, "} else {")
+        .replace(/\bend\b/g, "}")
+        .replace(/\bnot\s+/g, "!")
+        .replace(/\band\b/g, "&&")
+        .replace(/\bor\b/g, "||")
+        .replace(/~=/g, "!==")
+        .replace(/\bnil\b/g, "null")
+        .replace(/\.\./g, "+")
+        .replace(/:\s*([A-Za-z0-9_]+)\s*\(/g, ".$1(");
+
+      let loopGuard = 0;
+      s = s.replace(/\bwhile\s+([^{]+)\s*\{/g, (_, cond) => {
+        loopGuard++;
+        return `while (${cond}) { if (++__loopGuard_${loopGuard} > 1500) throw new Error("Loop guard tripped: 1500 iterations exceeded");`;
+      });
+
+      const guards = Array.from({ length: loopGuard }, (_, idx) => `let __loopGuard_${idx + 1} = 0;`).join("\n");
+      return `${guards}\n${s}`;
+    }
+
+    function runScript() {
+      const rawCode = document.getElementById("codeInput").value;
+      clearLogs();
+
+      if (!rawCode.trim()) {
+        pushLog("WARN", "コードが空です。");
+        return;
+      }
+
+      const badge = document.getElementById("runBadge");
+      const stopInfo = document.getElementById("stopInfo");
+      const errBox = document.getElementById("errBox");
+
+      badge.className = "badge";
+      badge.textContent = "起動中...";
+      pushLog("START", "スクリプトを起動しました。");
+
+      const gEnv = {};
+      const rEnv = {};
+      const virtualFiles = new Map();
+      const virtualFolders = new Set();
+      const metaMap = new WeakMap();
+      const readonlyMap = new WeakMap();
+
+      const __len = (val) => {
+        if (Array.isArray(val)) return val.length;
+        if (typeof val === "string") return val.length;
+        if (val && typeof val === "object") return Object.keys(val).length;
+        return 0;
+      };
+
+      const __iterPairs = (val) => {
+        if (Array.isArray(val)) {
+          return val.map((item, idx) => [idx + 1, item]);
+        }
+        if (val && typeof val === "object") {
+          return Object.entries(val);
+        }
+        return [];
+      };
+
+      const tableLib = {
+        insert: (arr, a, b) => {
+          if (!Array.isArray(arr)) throw new Error("Cannot read properties of null (reading 'insert') — table is nil");
+          if (b !== undefined) {
+            arr.splice(Math.max(0, Number(a) - 1), 0, b);
+          } else {
+            arr.push(a);
+          }
+        },
+        remove: (arr, pos) => {
+          if (!Array.isArray(arr)) return null;
+          if (pos === undefined) return arr.pop();
+          return arr.splice(Math.max(0, Number(pos) - 1), 1)[0];
+        },
+        find: (arr, target) => {
+          if (!Array.isArray(arr)) return null;
+          const idx = arr.indexOf(target);
+          return idx >= 0 ? idx + 1 : null;
+        },
+        clear: (arr) => {
+          if (Array.isArray(arr)) arr.length = 0;
+        }
+      };
+
+      const mathLib = {
+        huge: Infinity,
+        abs: Math.abs,
+        floor: Math.floor,
+        ceil: Math.ceil,
+        max: Math.max,
+        min: Math.min,
+        sin: Math.sin,
+        cos: Math.cos,
+        sqrt: Math.sqrt,
+        random: Math.random,
+        clamp: (n, lo, hi) => Math.min(Math.max(n, lo), hi)
+      };
+
+      const osLib = {
+        time: () => Math.floor(Date.now() / 1000),
+        clock: () => performance.now() / 1000,
+        date: () => new Date().toISOString()
+      };
+
+      const getOrCreateMeta = (target) => {
+        if (!target || (typeof target !== "object" && typeof target !== "function")) {
+          return {};
+        }
+        if (!metaMap.has(target)) {
+          metaMap.set(target, { __index: null, __newindex: null, __namecall: null, __call: null });
+        }
+        return metaMap.get(target);
+      };
+
+      const makeSignal = (name) => ({
+        Connect: (cb) => {
+          pushLog("STEP", `Signal [${name}]:Connect() 登録`);
+          return { Disconnect: () => pushLog("STEP", `Signal [${name}] Disconnect`) };
+        },
+        Once: (cb) => {
+          pushLog("STEP", `Signal [${name}]:Once() 登録`);
+        },
+        Wait: () => {
+          pushLog("WARN", `Signal [${name}]:Wait() 呼び出し（擬似即解除）`);
+        }
+      });
+
+      const playerGui = { Name: "PlayerGui", GetChildren: () => [], FindFirstChild: () => null };
+      const backpack = { Name: "Backpack", GetChildren: () => [], FindFirstChild: () => null };
+      const localPlayer = {
+        Name: "LocalPlayer",
+        DisplayName: "LocalPlayer",
+        UserId: 1000000,
+        Character: null,
+        PlayerGui: playerGui,
+        Backpack: backpack,
+        CharacterAdded: makeSignal("CharacterAdded"),
+        GetMouse: () => ({ Hit: { Position: { X: 0, Y: 0, Z: 0 } }, Target: null })
+      };
+
+      const workspaceMock = {
+        Name: "Workspace",
+        CurrentCamera: { Name: "Camera", CFrame: { Position: { X: 0, Y: 5, Z: 0 } } },
+        FindFirstChild: (name) => {
+          pushLog("STEP", `workspace:FindFirstChild("${name}") -> null`);
+          return null;
+        },
+        FindFirstChildOfClass: (cls) => {
+          pushLog("STEP", `workspace:FindFirstChildOfClass("${cls}") -> null`);
+          return null;
+        },
+        WaitForChild: (name) => {
+          pushLog("WARN", `workspace:WaitForChild("${name}") -> 対象が見つからず null を返却`);
+          return null;
+        },
+        GetChildren: () => [],
+        GetDescendants: () => []
+      };
+
+      const services = {
+        Players: {
+          LocalPlayer: localPlayer,
+          GetPlayers: () => [localPlayer],
+          PlayerAdded: makeSignal("PlayerAdded"),
+          PlayerRemoving: makeSignal("PlayerRemoving")
+        },
+        RunService: {
+          Heartbeat: makeSignal("RunService.Heartbeat"),
+          RenderStepped: makeSignal("RunService.RenderStepped"),
+          Stepped: makeSignal("RunService.Stepped"),
+          IsClient: () => true,
+          IsServer: () => false
+        },
+        UserInputService: {
+          InputBegan: makeSignal("UserInputService.InputBegan"),
+          InputEnded: makeSignal("UserInputService.InputEnded"),
+          TouchEnabled: true,
+          KeyboardEnabled: false,
+          GetMouseLocation: () => ({ X: 0, Y: 0 })
+        },
+        TweenService: {
+          Create: (inst, info, props) => {
+            pushLog("STEP", `TweenService:Create(${inst?.Name || "Object"})`);
+            return { Play: () => pushLog("STEP", "Tween:Play() 実行"), Cancel: () => {} };
+          }
+        },
+        ReplicatedStorage: {
+          Name: "ReplicatedStorage",
+          FindFirstChild: (n) => { pushLog("STEP", `ReplicatedStorage:FindFirstChild("${n}") -> null`); return null; },
+          WaitForChild: (n) => { pushLog("WARN", `ReplicatedStorage:WaitForChild("${n}") -> null`); return null; }
+        },
+        StarterGui: {
+          Name: "StarterGui",
+          SetCore: (k, v) => pushLog("STEP", `StarterGui:SetCore("${k}") 呼び出し`)
+        },
+        TeleportService: {
+          Teleport: (placeId) => pushLog("WARN", `TeleportService:Teleport(${placeId}) 呼び出し検知`),
+          TeleportToPlaceInstance: (placeId, instId) => pushLog("WARN", `TeleportToPlaceInstance(${placeId}) 呼び出し検知`)
+        },
+        HttpService: {
+          JSONEncode: (t) => JSON.stringify(t),
+          JSONDecode: (s) => JSON.parse(s),
+          GenerateGUID: () => "00000000-0000-0000-0000-000000000000"
+        }
+      };
+
+      const gameMock = {
+        PlaceId: 0,
+        GameId: 0,
+        JobId: "virtual-job-id",
+        GetService: (svc) => {
+          pushLog("STEP", `game:GetService("${svc}")`);
+          if (!services[svc]) {
+            services[svc] = { Name: svc, FindFirstChild: () => null, WaitForChild: () => null };
+          }
+          return services[svc];
+        }
+      };
+
+      const execGlobals = {
+        getgenv: () => gEnv,
+        getrenv: () => rEnv,
+        identifyexecutor: () => "S9-Virtual-Executor",
+        getexecutorname: () => "S9-Virtual-Executor",
+        setclipboard: (txt) => pushLog("STEP", `setclipboard("${String(txt).slice(0, 40)}") 実行`),
+        toclipboard: (txt) => pushLog("STEP", `toclipboard("${String(txt).slice(0, 40)}") 実行`),
+
+        getrawmetatable: (obj) => {
+          pushLog("STEP", `getrawmetatable(${obj?.Name || typeof obj}) 呼び出し`);
+          return getOrCreateMeta(obj);
+        },
+        setrawmetatable: (obj, mt) => {
+          pushLog("STEP", `setrawmetatable(${obj?.Name || typeof obj}) 設定`);
+          if (obj && (typeof obj === "object" || typeof obj === "function")) {
+            metaMap.set(obj, mt || {});
+          }
+          return obj;
+        },
+        setreadonly: (tbl, flag) => {
+          pushLog("STEP", `setreadonly(${Boolean(flag)}) 設定`);
+          if (tbl && (typeof tbl === "object" || typeof tbl === "function")) {
+            readonlyMap.set(tbl, Boolean(flag));
+          }
+        },
+        isreadonly: (tbl) => {
+          const val = Boolean(tbl && readonlyMap.get(tbl));
+          pushLog("STEP", `isreadonly() -> ${val}`);
+          return val;
+        },
+
+        fireclickdetector: (cd, dist) => {
+          if (!cd) throw new Error("Cannot read properties of null (reading 'FireClickDetector') — ClickDetector is nil");
+          pushLog("STEP", `fireclickdetector(${cd?.Name || "ClickDetector"}, dist=${dist ?? "default"}) 実行`);
+        },
+        fireproximityprompt: (p) => {
+          if (!p) throw new Error("Cannot read properties of null (reading 'FireProximityPrompt') — target prompt is nil");
+          pushLog("STEP", "fireproximityprompt() 実行");
+        },
+        firetouchinterest: (a, b, state) => {
+          if (!a || !b) throw new Error("Cannot read properties of null (reading 'FireTouchInterest') — part is nil");
+          pushLog("STEP", `firetouchinterest(state=${state}) 実行`);
+        },
+        firesignal: (sig) => {
+          if (!sig) throw new Error("Cannot read properties of null (reading 'FireSignal') — signal is nil");
+          pushLog("STEP", "firesignal() 実行");
+        },
+        getconnections: (sig) => {
+          pushLog("STEP", "getconnections() 呼び出し -> []");
+          return [];
+        },
+        hookmetamethod: (obj, m, fn) => {
+          pushLog("STEP", `hookmetamethod(${m}) 登録`);
+          const mt = getOrCreateMeta(obj);
+          mt[m] = fn;
+          return fn;
+        },
+        hookfunction: (fn, replacement) => {
+          pushLog("STEP", "hookfunction() 登録");
+          return replacement || fn;
+        },
+        getnamecallmethod: () => "FireServer",
+
+        gethui: () => {
+          pushLog("STEP", "gethui() 呼び出し -> HiddenUI");
+          return playerGui;
+        },
+        cloneref: (inst) => {
+          pushLog("STEP", `cloneref(${inst?.Name || "Instance"})`);
+          return inst;
+        },
+        getnilinstances: () => [],
+        getinstances: () => [],
+        getgc: () => [],
+        checkcaller: () => true,
+        islclosure: (fn) => typeof fn === "function",
+        newcclosure: (fn) => fn,
+        clonefunction: (fn) => fn,
+        queue_on_teleport: (codeStr) => pushLog("STEP", "queue_on_teleport() 登録"),
+        request: (opts) => { pushLog("WARN", `request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
+        http_request: (opts) => { pushLog("WARN", `http_request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
+
+        writefile: (path, content) => {
+          virtualFiles.set(String(path), String(content));
+          pushLog("STEP", `writefile("${path}") 保存`);
+        },
+        readfile: (path) => {
+          if (!virtualFiles.has(String(path))) {
+            throw new Error(`Cannot read properties of null (reading 'readfile') — file not found: ${path}`);
+          }
+          pushLog("STEP", `readfile("${path}") 読込`);
+          return virtualFiles.get(String(path));
+        },
+        appendfile: (path, content) => {
+          const prev = virtualFiles.get(String(path)) || "";
+          virtualFiles.set(String(path), prev + String(content));
+          pushLog("STEP", `appendfile("${path}") 追記`);
+        },
+        isfile: (path) => virtualFiles.has(String(path)),
+        isfolder: (path) => virtualFolders.has(String(path)),
+        delfile: (path) => {
+          virtualFiles.delete(String(path));
+          pushLog("STEP", `delfile("${path}") 削除`);
+        },
+        makefolder: (path) => {
+          virtualFolders.add(String(path));
+          pushLog("STEP", `makefolder("${path}") 作成`);
+        },
+        listfiles: (folder) => [...virtualFiles.keys()]
+      };
+
+      const sandboxPrint = (...args) => {
+        pushLog("PRINT", args.map(a => (typeof a === "object" ? JSON.stringify(a) : String(a))).join(" "));
+      };
+
+      try {
+        const jsBody = transpileLuauToJs(rawCode);
+        const fn = new Function(
+          "game", "workspace", "print", "warn", "task", "Instance", "Vector3", "CFrame", "Color3", "UDim2", "UDim",
+          "table", "math", "os", "tick", "__len", "__iterPairs",
+          "getgenv", "getrenv", "identifyexecutor", "getexecutorname", "setclipboard", "toclipboard",
+          "getrawmetatable", "setrawmetatable", "setreadonly", "isreadonly",
+          "fireclickdetector", "fireproximityprompt", "firetouchinterest", "firesignal", "getconnections",
+          "hookmetamethod", "hookfunction", "getnamecallmethod",
+          "gethui", "cloneref", "getnilinstances", "getinstances", "getgc", "checkcaller",
+          "islclosure", "newcclosure", "clonefunction", "queue_on_teleport", "request", "http_request",
+          "writefile", "readfile", "appendfile", "isfile", "isfolder", "delfile", "makefolder", "listfiles",
+          `"use strict";\n${jsBody}`
+        );
+
+        fn(
+          gameMock,
+          workspaceMock,
+          sandboxPrint,
+          (...a) => pushLog("WARN", a.join(" ")),
+          { wait: () => {}, spawn: (f) => f?.(), defer: (f) => f?.() },
+          function(cls, parent) {
+            const obj = {
+              ClassName: cls,
+              Name: cls,
+              Parent: parent || null,
+              Visible: true,
+              Text: "",
+              GetChildren: () => [],
+              FindFirstChild: () => null,
+              WaitForChild: () => null
+            };
+            pushLog("STEP", `Instance.new("${cls}") 生成`);
+            return obj;
+          },
+          function(x=0,y=0,z=0) { return { X:x, Y:y, Z:z, Magnitude: Math.hypot(x,y,z) }; },
+          { Position: { X:0, Y:0, Z:0 }, new: (x=0,y=0,z=0) => ({ Position: { X:x, Y:y, Z:z } }) },
+          { fromRGB: (r,g,b) => ({ r,g,b }), fromHex: (h) => ({ hex: h }) },
+          { new: (xs,xo,ys,yo) => ({ xs,xo,ys,yo }) },
+          { new: (s,o) => ({ s,o }) },
+          tableLib, mathLib, osLib, () => performance.now() / 1000, __len, __iterPairs,
+          execGlobals.getgenv, execGlobals.getrenv, execGlobals.identifyexecutor, execGlobals.getexecutorname,
+          execGlobals.setclipboard, execGlobals.toclipboard,
+          execGlobals.getrawmetatable, execGlobals.setrawmetatable, execGlobals.setreadonly, execGlobals.isreadonly,
+          execGlobals.fireclickdetector, execGlobals.fireproximityprompt, execGlobals.firetouchinterest,
+          execGlobals.firesignal, execGlobals.getconnections,
+          execGlobals.hookmetamethod, execGlobals.hookfunction, execGlobals.getnamecallmethod,
+          execGlobals.gethui, execGlobals.cloneref, execGlobals.getnilinstances, execGlobals.getinstances,
+          execGlobals.getgc, execGlobals.checkcaller, execGlobals.islclosure, execGlobals.newcclosure,
+          execGlobals.clonefunction, execGlobals.queue_on_teleport, execGlobals.request, execGlobals.http_request,
+          execGlobals.writefile, execGlobals.readfile, execGlobals.appendfile, execGlobals.isfile,
+          execGlobals.isfolder, execGlobals.delfile, execGlobals.makefolder, execGlobals.listfiles
+        );
+
+        badge.className = "badge ok";
+        badge.textContent = "正常終了（詰まりなし）";
+        stopInfo.textContent = "停止位置: 最後まで完走";
+        pushLog("DONE", "エラーなしで最後まで実行されました。");
+      } catch (e) {
+        const msg = e && e.message ? e.message : String(e);
+        const loc = guessLineNumber(rawCode, msg);
+
+        badge.className = "badge err";
+        badge.textContent = "エラーで停止";
+        stopInfo.textContent = loc ? `停止位置: 約 ${loc.line} 行目` : "停止位置: 特定中";
+
+        errBox.classList.remove("hidden");
+        document.getElementById("errTitle").textContent = loc
+          ? `ここで詰まっています（約 ${loc.line} 行目）`
+          : "実行中にエラーが発生しました";
+        document.getElementById("errDetail").textContent = loc
+          ? `該当行: ${loc.text}\nエラー内容: ${msg}`
+          : `エラー内容: ${msg}`;
+        document.getElementById("errHint").textContent = makeHint(msg);
+
+        pushLog("ERROR", `${loc ? `[約${loc.line}行目] ` : ""}${msg}`);
+      }
+    }
+  </script>
+</body>
+</html>
