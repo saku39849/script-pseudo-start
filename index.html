@@ -43,9 +43,21 @@
       border-radius: 14px;
       padding: 14px;
     }
+    .input-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .size-warn { color: var(--amber); font-weight: 700; }
+
     textarea {
       width: 100%;
-      height: 205px;
+      height: 210px;
       background: #0b0e15;
       color: #dbe7ff;
       border: 1px solid var(--border);
@@ -154,13 +166,17 @@
   <div class="wrap">
     <header>
       <h1>S9 Universal Script Runner</h1>
-      <p>どんなエグゼキューター側・クライアント側スクリプトでも起動し、詰まりやエラーを検知</p>
+      <p>長文スクリプトでもUIが固まりにくい軽量実行＆詰まり検知</p>
     </header>
 
     <div class="card">
+      <div class="input-meta">
+        <span id="counterText">0 文字 / 0 行</span>
+        <span id="sizeHint">標準モード</span>
+      </div>
       <textarea id="codeInput" placeholder="エグゼキューター用・クライアント用スクリプトをここに貼って「スクリプト起動」を押してください"></textarea>
       <div class="btn-row">
-        <button class="btn-run" onclick="runScript()">スクリプト起動</button>
+        <button class="btn-run" id="runBtn" onclick="scheduleRunScript()">スクリプト起動</button>
         <button class="btn-sub" onclick="loadExecSample()">Execサンプル</button>
         <button class="btn-sub" onclick="loadClientSample()">Clientサンプル</button>
         <button class="btn-sub" onclick="pasteCode()">貼り付け</button>
@@ -181,7 +197,7 @@
       </div>
 
       <div class="log-head">
-        <div class="log-title">実行トレース / エラーログ</div>
+        <div class="log-title" id="logTitle">実行トレース / エラーログ</div>
         <button class="btn-copy" onclick="copyReport()">ログ＆エラーをコピー</button>
       </div>
       <div class="log-box" id="logBox">
@@ -191,23 +207,27 @@
   </div>
 
   <script>
-    const EXEC_SAMPLE = `-- エグゼキューター系サンプル（メタテーブル / ClickDetector / ループ / ファイル）
-local items = {}
-table.insert(items, "Crown")
-table.insert(items, "Ruby")
-print("items count:", #items, "first:", items[1])
+    const MAX_DOM_LOGS = 400;
+    const LONG_CHAR_THRESHOLD = 30000;
 
-local t = { hp = 100 }
-local mt = getrawmetatable(t)
-setreadonly(mt, false)
-print("readonly:", isreadonly(mt))
+    let totalLogCount = 0;
+    let droppedDomLogs = 0;
+    let isRunning = false;
 
-writefile("s9_test_pos.txt", "10,20,30")
-print("saved:", readfile("s9_test_pos.txt"))
+    const EXEC_SAMPLE = `-- サーバーホップ / エグゼキューター系サンプル
+local TeleportService = game:GetService("TeleportService")
+local placeId = game.PlaceId
+print("PlaceId:", placeId)
 
-local cd = workspace:FindFirstChild("ButtonClickDetector")
--- 存在しないClickDetectorに対して発火しようとして詰まる例
-fireclickdetector(cd)`;
+local function hopServer(targetId)
+  if not targetId or targetId == 0 then
+    return false
+  end
+  TeleportService:Teleport(targetId)
+  return true
+end
+
+hopServer(placeId)`;
 
     const CLIENT_SAMPLE = `-- クライアント系サンプル
 local Players = game:GetService("Players")
@@ -220,16 +240,46 @@ local char = player.Character
 local root = char.HumanoidRootPart
 print(root.Position)`;
 
+    const codeInput = document.getElementById("codeInput");
+    codeInput.addEventListener("input", updateCounter);
+
+    function updateCounter() {
+      const val = codeInput.value;
+      const chars = val.length;
+      const lines = chars === 0 ? 0 : val.split(/\r?\n/).length;
+      document.getElementById("counterText").textContent = `${chars.toLocaleString()} 文字 / ${lines.toLocaleString()} 行`;
+      const hintEl = document.getElementById("sizeHint");
+      if (chars >= LONG_CHAR_THRESHOLD) {
+        hintEl.textContent = "長文軽量モード（DOMログ最大400件・低負荷スキャン）";
+        hintEl.className = "size-warn";
+      } else {
+        hintEl.textContent = "標準モード";
+        hintEl.className = "";
+      }
+    }
+
     function pushLog(cls, tag, msg) {
+      totalLogCount++;
       const box = document.getElementById("logBox");
+      if (box.children.length >= MAX_DOM_LOGS) {
+        droppedDomLogs++;
+        document.getElementById("logTitle").textContent =
+          `実行トレース / エラーログ (総${totalLogCount}件 / 画面表示${MAX_DOM_LOGS}件・省略${droppedDomLogs}件)`;
+        return;
+      }
       const div = document.createElement("div");
-      div.className = `log-line ${cls}`;
-      div.textContent = `[${tag}] ${msg}`;
+      div.className = `log-line ${cls || "l-step"}`;
+      div.textContent = `[${tag || "LOG"}] ${msg !== undefined ? msg : ""}`;
       box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
+      if (totalLogCount <= 60 || cls === "l-err") {
+        box.scrollTop = box.scrollHeight;
+      }
     }
 
     function clearLogs() {
+      totalLogCount = 0;
+      droppedDomLogs = 0;
+      document.getElementById("logTitle").textContent = "実行トレース / エラーログ";
       document.getElementById("logBox").innerHTML = "";
       document.getElementById("errBox").classList.add("hidden");
       document.getElementById("runBadge").className = "badge";
@@ -238,19 +288,24 @@ print(root.Position)`;
     }
 
     function loadExecSample() {
-      document.getElementById("codeInput").value = EXEC_SAMPLE;
-      runScript();
+      codeInput.value = EXEC_SAMPLE;
+      updateCounter();
+      scheduleRunScript();
     }
 
     function loadClientSample() {
-      document.getElementById("codeInput").value = CLIENT_SAMPLE;
-      runScript();
+      codeInput.value = CLIENT_SAMPLE;
+      updateCounter();
+      scheduleRunScript();
     }
 
     async function pasteCode() {
       try {
         const text = await navigator.clipboard.readText();
-        if (text) document.getElementById("codeInput").value = text;
+        if (text) {
+          codeInput.value = text;
+          updateCounter();
+        }
       } catch {
         alert("入力欄を長押しして貼り付けてください。");
       }
@@ -264,10 +319,10 @@ print(root.Position)`;
         ? `${document.getElementById("errTitle").textContent}\n${document.getElementById("errDetail").textContent}\n${document.getElementById("errHint").textContent}\n\n`
         : "";
       const logs = [...document.getElementById("logBox").children].map(el => el.textContent).join("\n");
-      const full = `状態: ${status} (${stop})\n\n${errText}[ログ]\n${logs}`;
+      const full = `状態: ${status} (${stop})\n総ログ数: ${totalLogCount}\n\n${errText}[ログ]\n${logs}`;
       try {
         await navigator.clipboard.writeText(full);
-        pushLog("OK", "COPY", "エラーとログをクリップボードにコピーしました。");
+        pushLog("l-ok", "COPY", "エラーとログをクリップボードにコピーしました。");
       } catch {
         alert("コピーに失敗しました。ログ枠を長押しして選択してください。");
       }
@@ -275,30 +330,31 @@ print(root.Position)`;
 
     function guessLineNumber(code, rawMsg) {
       const lines = code.split(/\r?\n/);
+      const scanLimit = Math.min(lines.length, 4000);
       const nilMatch = rawMsg.match(/Cannot read properties of (null|undefined) \(reading '([^']+)'\)/i);
       if (nilMatch) {
         const prop = nilMatch[2];
-        for (let i = 0; i < lines.length; i++) {
-          if (lines[i].includes(`.${prop}`) || lines[i].includes(`["${prop}"]`) || lines[i].includes(`['${prop}']`)) {
-            return { line: i + 1, text: lines[i].trim() };
+        for (let i = 0; i < scanLimit; i++) {
+          if (lines[i].indexOf(`.${prop}`) !== -1 || lines[i].indexOf(`["${prop}"]`) !== -1) {
+            return { line: i + 1, text: lines[i].trim().slice(0, 140) };
           }
         }
       }
       const refMatch = rawMsg.match(/([A-Za-z0-9_]+) is not defined/);
       if (refMatch) {
         const sym = refMatch[1];
-        for (let i = 0; i < lines.length; i++) {
-          if (lines[i].includes(sym)) {
-            return { line: i + 1, text: lines[i].trim() };
+        for (let i = 0; i < scanLimit; i++) {
+          if (lines[i].indexOf(sym) !== -1) {
+            return { line: i + 1, text: lines[i].trim().slice(0, 140) };
           }
         }
       }
       const callMatch = rawMsg.match(/([A-Za-z0-9_]+) is not a function/);
       if (callMatch) {
         const fn = callMatch[1];
-        for (let i = 0; i < lines.length; i++) {
-          if (lines[i].includes(fn)) {
-            return { line: i + 1, text: lines[i].trim() };
+        for (let i = 0; i < scanLimit; i++) {
+          if (lines[i].indexOf(fn) !== -1) {
+            return { line: i + 1, text: lines[i].trim().slice(0, 140) };
           }
         }
       }
@@ -324,15 +380,46 @@ print(root.Position)`;
       return "原因ヒント: 停止直前の行で取得している値や呼び出し元が想定通りか確認してください。";
     }
 
-    // Luau -> JS 変換（エグゼキューター・クライアント構文を幅広く吸収）
+    // Luau -> JS 変換（return や関数宣言・ブロックの対応を修正）
     function transpileLuauToJs(src) {
-      let s = src
+      // 文字列リテラルを一時保護してから変換し、最後に復元する
+      const strings = [];
+      let protectedSrc = src
         .replace(/\r\n/g, "\n")
         .replace(/--\[\[[\s\S]*?\]\]/g, "")
         .replace(/--[^\n]*/g, "")
-        // #arr の長さ演算子を __len(arr) に変換
+        .replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g, (m) => {
+          const idx = strings.length;
+          strings.push(m);
+          return `__STR_${idx}__`;
+        });
+
+      // 1行の `function name(...) return expr end` を展開
+      protectedSrc = protectedSrc.replace(
+        /\b(?:local\s+)?function\s+([A-Za-z0-9_.:]+)\s*\(([^)]*)\)\s+return\s+([^\n]+?)\s+end\b/g,
+        (_, fn, args, retExpr) => `function ${fn.replace(/:/g, "_")}(${args}) { return ${retExpr}; }`
+      );
+
+      // 1行の `if cond then return expr end` / `if cond then return end` を展開
+      protectedSrc = protectedSrc.replace(
+        /\bif\s+(.+?)\s+then\s+return(?:\s+([^\n]+?))?\s+end\b/g,
+        (_, cond, retExpr) => `if (${cond}) { return${retExpr ? " " + retExpr : ""}; }`
+      );
+
+      // 無名関数 `function(...) ... end`
+      protectedSrc = protectedSrc.replace(
+        /\bfunction\s*\(([^)]*)\)/g,
+        (_, args) => `function(${args}) {`
+      );
+
+      // 名前付き関数 `local function a:b(...)` / `function a.b(...)`
+      protectedSrc = protectedSrc.replace(
+        /\b(?:local\s+)?function\s+([A-Za-z0-9_.:]+)\s*\(([^)]*)\)/g,
+        (_, fn, args) => `function ${fn.replace(/:/g, "_")}(${args}) {`
+      );
+
+      let s = protectedSrc
         .replace(/#([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g, "__len($1)")
-        // 数値 for ループ: for i = 1, 10, 2 do -> for (let i = 1; i <= 10; i += 2) {
         .replace(
           /\bfor\s+([A-Za-z0-9_]+)\s*=\s*([^,\n]+),\s*([^,\n]+)(?:,\s*([^\n]+?))?\s+do\b/g,
           (_, v, start, end, step) => {
@@ -340,19 +427,15 @@ print(root.Position)`;
             return `for (let ${v} = ${start.trim()}; ${v} <= ${end.trim()}; ${v} += (${st})) {`;
           }
         )
-        // generic for ループ: for k, v in pairs(tbl) do / ipairs(tbl) do
         .replace(
           /\bfor\s+([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_]+)\s+in\s+(?:ipairs|pairs)\(([^)\n]+)\)\s+do\b/g,
           (_, k, v, iter) => `for (const [${k}, ${v}] of __iterPairs(${iter.trim()})) {`
         )
         .replace(/\blocal\s+/g, "let ")
-        .replace(/\bfunction\s+([A-Za-z0-9_.:]+)\s*\(([^)]*)\)/g, (_, fn, args) => {
-          const cleanFn = fn.replace(/:/g, "_");
-          return `function ${cleanFn}(${args}) {`;
-        })
-        .replace(/\belseif\b/g, "} else if")
-        .replace(/\bthen\b/g, "{")
+        .replace(/\belseif\b([^\n]*)\bthen\b/g, "} else if ($1) {")
+        .replace(/\bif\b([^\n]*)\bthen\b/g, "if ($1) {")
         .replace(/\belse\b/g, "} else {")
+        .replace(/\bdo\b/g, "{")
         .replace(/\bend\b/g, "}")
         .replace(/\bnot\s+/g, "!")
         .replace(/\band\b/g, "&&")
@@ -368,33 +451,56 @@ print(root.Position)`;
         return `while (${cond}) { if (++__loopGuard_${loopGuard} > 1500) throw new Error("Loop guard tripped: 1500 iterations exceeded");`;
       });
 
+      // 保護していた文字列を復元
+      s = s.replace(/__STR_(\d+)__/g, (_, idx) => strings[Number(idx)] ?? "");
+
       const guards = Array.from({ length: loopGuard }, (_, idx) => `let __loopGuard_${idx + 1} = 0;`).join("\n");
       return `${guards}\n${s}`;
     }
 
-    function runScript() {
-      const rawCode = document.getElementById("codeInput").value;
+    function scheduleRunScript() {
+      if (isRunning) return;
+      const rawCode = codeInput.value;
       clearLogs();
 
       if (!rawCode.trim()) {
-        pushLog("WARN", "コードが空です。");
+        pushLog("l-warn", "WARN", "コードが空です。");
         return;
       }
 
+      isRunning = true;
+      const runBtn = document.getElementById("runBtn");
+      runBtn.disabled = true;
+
+      const badge = document.getElementById("runBadge");
+      badge.className = "badge";
+      badge.textContent = "起動中...";
+      pushLog("l-step", "START", "スクリプト起動準備中...");
+
+      setTimeout(() => {
+        try {
+          executeSandbox(rawCode);
+        } finally {
+          isRunning = false;
+          runBtn.disabled = false;
+        }
+      }, 20);
+    }
+
+    function executeSandbox(rawCode) {
       const badge = document.getElementById("runBadge");
       const stopInfo = document.getElementById("stopInfo");
       const errBox = document.getElementById("errBox");
 
-      badge.className = "badge";
-      badge.textContent = "起動中...";
-      pushLog("START", "スクリプトを起動しました。");
-
       const gEnv = {};
       const rEnv = {};
+      const sEnv = {};
       const virtualFiles = new Map();
       const virtualFolders = new Set();
       const metaMap = new WeakMap();
       const readonlyMap = new WeakMap();
+      const hiddenProps = new WeakMap();
+      const drawObjects = [];
 
       const __len = (val) => {
         if (Array.isArray(val)) return val.length;
@@ -404,23 +510,26 @@ print(root.Position)`;
       };
 
       const __iterPairs = (val) => {
-        if (Array.isArray(val)) {
-          return val.map((item, idx) => [idx + 1, item]);
-        }
-        if (val && typeof val === "object") {
-          return Object.entries(val);
-        }
+        if (Array.isArray(val)) return val.map((item, idx) => [idx + 1, item]);
+        if (val && typeof val === "object") return Object.entries(val);
         return [];
+      };
+
+      const __type = (val) => {
+        if (val === null || val === undefined) return "nil";
+        if (typeof val === "boolean") return "boolean";
+        if (typeof val === "number") return "number";
+        if (typeof val === "string") return "string";
+        if (typeof val === "function") return "function";
+        if (val && val.ClassName) return "Instance";
+        return "table";
       };
 
       const tableLib = {
         insert: (arr, a, b) => {
           if (!Array.isArray(arr)) throw new Error("Cannot read properties of null (reading 'insert') — table is nil");
-          if (b !== undefined) {
-            arr.splice(Math.max(0, Number(a) - 1), 0, b);
-          } else {
-            arr.push(a);
-          }
+          if (b !== undefined) arr.splice(Math.max(0, Number(a) - 1), 0, b);
+          else arr.push(a);
         },
         remove: (arr, pos) => {
           if (!Array.isArray(arr)) return null;
@@ -458,9 +567,7 @@ print(root.Position)`;
       };
 
       const getOrCreateMeta = (target) => {
-        if (!target || (typeof target !== "object" && typeof target !== "function")) {
-          return {};
-        }
+        if (!target || (typeof target !== "object" && typeof target !== "function")) return {};
         if (!metaMap.has(target)) {
           metaMap.set(target, { __index: null, __newindex: null, __namecall: null, __call: null });
         }
@@ -468,16 +575,14 @@ print(root.Position)`;
       };
 
       const makeSignal = (name) => ({
+        Name: name,
+        __isSignal: true,
         Connect: (cb) => {
-          pushLog("STEP", `Signal [${name}]:Connect() 登録`);
-          return { Disconnect: () => pushLog("STEP", `Signal [${name}] Disconnect`) };
+          pushLog("l-step", "STEP", `Signal [${name}]:Connect() 登録`);
+          return { Disconnect: () => pushLog("l-step", "STEP", `Signal [${name}] Disconnect`) };
         },
-        Once: (cb) => {
-          pushLog("STEP", `Signal [${name}]:Once() 登録`);
-        },
-        Wait: () => {
-          pushLog("WARN", `Signal [${name}]:Wait() 呼び出し（擬似即解除）`);
-        }
+        Once: (cb) => pushLog("l-step", "STEP", `Signal [${name}]:Once() 登録`),
+        Wait: () => pushLog("l-warn", "WARN", `Signal [${name}]:Wait() 呼び出し（擬似即解除）`)
       });
 
       const playerGui = { Name: "PlayerGui", GetChildren: () => [], FindFirstChild: () => null };
@@ -497,15 +602,15 @@ print(root.Position)`;
         Name: "Workspace",
         CurrentCamera: { Name: "Camera", CFrame: { Position: { X: 0, Y: 5, Z: 0 } } },
         FindFirstChild: (name) => {
-          pushLog("STEP", `workspace:FindFirstChild("${name}") -> null`);
+          pushLog("l-step", "STEP", `workspace:FindFirstChild("${name}") -> null`);
           return null;
         },
         FindFirstChildOfClass: (cls) => {
-          pushLog("STEP", `workspace:FindFirstChildOfClass("${cls}") -> null`);
+          pushLog("l-step", "STEP", `workspace:FindFirstChildOfClass("${cls}") -> null`);
           return null;
         },
         WaitForChild: (name) => {
-          pushLog("WARN", `workspace:WaitForChild("${name}") -> 対象が見つからず null を返却`);
+          pushLog("l-warn", "WARN", `workspace:WaitForChild("${name}") -> 対象が見つからず null を返却`);
           return null;
         },
         GetChildren: () => [],
@@ -535,22 +640,22 @@ print(root.Position)`;
         },
         TweenService: {
           Create: (inst, info, props) => {
-            pushLog("STEP", `TweenService:Create(${inst?.Name || "Object"})`);
-            return { Play: () => pushLog("STEP", "Tween:Play() 実行"), Cancel: () => {} };
+            pushLog("l-step", "STEP", `TweenService:Create(${inst?.Name || "Object"})`);
+            return { Play: () => pushLog("l-step", "STEP", "Tween:Play() 実行"), Cancel: () => {} };
           }
         },
         ReplicatedStorage: {
           Name: "ReplicatedStorage",
-          FindFirstChild: (n) => { pushLog("STEP", `ReplicatedStorage:FindFirstChild("${n}") -> null`); return null; },
-          WaitForChild: (n) => { pushLog("WARN", `ReplicatedStorage:WaitForChild("${n}") -> null`); return null; }
+          FindFirstChild: (n) => { pushLog("l-step", "STEP", `ReplicatedStorage:FindFirstChild("${n}") -> null`); return null; },
+          WaitForChild: (n) => { pushLog("l-warn", "WARN", `ReplicatedStorage:WaitForChild("${n}") -> null`); return null; }
         },
         StarterGui: {
           Name: "StarterGui",
-          SetCore: (k, v) => pushLog("STEP", `StarterGui:SetCore("${k}") 呼び出し`)
+          SetCore: (k, v) => pushLog("l-step", "STEP", `StarterGui:SetCore("${k}") 呼び出し`)
         },
         TeleportService: {
-          Teleport: (placeId) => pushLog("WARN", `TeleportService:Teleport(${placeId}) 呼び出し検知`),
-          TeleportToPlaceInstance: (placeId, instId) => pushLog("WARN", `TeleportToPlaceInstance(${placeId}) 呼び出し検知`)
+          Teleport: (placeId) => pushLog("l-warn", "WARN", `TeleportService:Teleport(${placeId}) 呼び出し検知`),
+          TeleportToPlaceInstance: (placeId, instId) => pushLog("l-warn", "WARN", `TeleportToPlaceInstance(${placeId}) 呼び出し検知`)
         },
         HttpService: {
           JSONEncode: (t) => JSON.stringify(t),
@@ -560,11 +665,11 @@ print(root.Position)`;
       };
 
       const gameMock = {
-        PlaceId: 0,
+        PlaceId: 123456789,
         GameId: 0,
         JobId: "virtual-job-id",
         GetService: (svc) => {
-          pushLog("STEP", `game:GetService("${svc}")`);
+          pushLog("l-step", "STEP", `game:GetService("${svc}")`);
           if (!services[svc]) {
             services[svc] = { Name: svc, FindFirstChild: () => null, WaitForChild: () => null };
           }
@@ -572,75 +677,158 @@ print(root.Position)`;
         }
       };
 
+      const scriptMock = {
+        Name: "LocalScript",
+        ClassName: "LocalScript",
+        Parent: null,
+        FindFirstChild: () => null,
+        WaitForChild: () => null
+      };
+
+      const drawingLib = {
+        new: (kind) => {
+          const obj = {
+            __drawKind: kind,
+            Visible: true,
+            ZIndex: 0,
+            Transparency: 1,
+            Color: { r: 255, g: 255, b: 255 },
+            Thickness: 1,
+            Filled: false,
+            Text: "",
+            Size: 14,
+            Center: false,
+            Outline: false,
+            Position: { X: 0, Y: 0 },
+            From: { X: 0, Y: 0 },
+            To: { X: 0, Y: 0 },
+            Radius: 10,
+            Remove: () => pushLog("l-step", "STEP", `Drawing [${kind}]:Remove()`),
+            Destroy: () => pushLog("l-step", "STEP", `Drawing [${kind}]:Destroy()`)
+          };
+          drawObjects.push(obj);
+          pushLog("l-step", "STEP", `Drawing.new("${kind}") 生成`);
+          return obj;
+        }
+      };
+
       const execGlobals = {
         getgenv: () => gEnv,
         getrenv: () => rEnv,
+        getsenv: (scr) => sEnv,
         identifyexecutor: () => "S9-Virtual-Executor",
         getexecutorname: () => "S9-Virtual-Executor",
-        setclipboard: (txt) => pushLog("STEP", `setclipboard("${String(txt).slice(0, 40)}") 実行`),
-        toclipboard: (txt) => pushLog("STEP", `toclipboard("${String(txt).slice(0, 40)}") 実行`),
-
+        setclipboard: (txt) => pushLog("l-step", "STEP", `setclipboard("${String(txt).slice(0, 40)}") 実行`),
+        toclipboard: (txt) => pushLog("l-step", "STEP", `toclipboard("${String(txt).slice(0, 40)}") 実行`),
+        cleardrawcache: () => {
+          const count = drawObjects.length;
+          drawObjects.length = 0;
+          pushLog("l-step", "STEP", `cleardrawcache() -> ${count}件クリア`);
+        },
+        getscriptclosure: (scr) => {
+          pushLog("l-step", "STEP", `getscriptclosure(${scr?.Name || "script"}) -> function`);
+          return function virtualScriptClosure() {};
+        },
+        getscripthash: (scr) => {
+          pushLog("l-step", "STEP", `getscripthash(${scr?.Name || "script"})`);
+          return "s9_virtual_hash_0000";
+        },
+        getscriptbytecode: (scr) => {
+          pushLog("l-step", "STEP", `getscriptbytecode(${scr?.Name || "script"})`);
+          return "VIRTUAL_BYTECODE";
+        },
+        getrunningscripts: () => [scriptMock],
+        getloadedmodules: () => [],
+        getreg: () => [],
         getrawmetatable: (obj) => {
-          pushLog("STEP", `getrawmetatable(${obj?.Name || typeof obj}) 呼び出し`);
+          pushLog("l-step", "STEP", `getrawmetatable(${obj?.Name || typeof obj}) 呼び出し`);
           return getOrCreateMeta(obj);
         },
         setrawmetatable: (obj, mt) => {
-          pushLog("STEP", `setrawmetatable(${obj?.Name || typeof obj}) 設定`);
-          if (obj && (typeof obj === "object" || typeof obj === "function")) {
-            metaMap.set(obj, mt || {});
-          }
+          pushLog("l-step", "STEP", `setrawmetatable(${obj?.Name || typeof obj}) 設定`);
+          if (obj && (typeof obj === "object" || typeof obj === "function")) metaMap.set(obj, mt || {});
           return obj;
         },
         setreadonly: (tbl, flag) => {
-          pushLog("STEP", `setreadonly(${Boolean(flag)}) 設定`);
-          if (tbl && (typeof tbl === "object" || typeof tbl === "function")) {
-            readonlyMap.set(tbl, Boolean(flag));
-          }
+          pushLog("l-step", "STEP", `setreadonly(${Boolean(flag)}) 設定`);
+          if (tbl && (typeof tbl === "object" || typeof tbl === "function")) readonlyMap.set(tbl, Boolean(flag));
         },
         isreadonly: (tbl) => {
           const val = Boolean(tbl && readonlyMap.get(tbl));
-          pushLog("STEP", `isreadonly() -> ${val}`);
+          pushLog("l-step", "STEP", `isreadonly() -> ${val}`);
           return val;
         },
-
         fireclickdetector: (cd, dist) => {
           if (!cd) throw new Error("Cannot read properties of null (reading 'FireClickDetector') — ClickDetector is nil");
-          pushLog("STEP", `fireclickdetector(${cd?.Name || "ClickDetector"}, dist=${dist ?? "default"}) 実行`);
+          pushLog("l-step", "STEP", `fireclickdetector(${cd?.Name || "ClickDetector"}, dist=${dist ?? "default"}) 実行`);
         },
         fireproximityprompt: (p) => {
           if (!p) throw new Error("Cannot read properties of null (reading 'FireProximityPrompt') — target prompt is nil");
-          pushLog("STEP", "fireproximityprompt() 実行");
+          pushLog("l-step", "STEP", "fireproximityprompt() 実行");
+        },
+        fireprompt: (p) => {
+          if (!p) throw new Error("Cannot read properties of null (reading 'FirePrompt') — target prompt is nil");
+          pushLog("l-step", "STEP", "fireprompt() 実行");
         },
         firetouchinterest: (a, b, state) => {
           if (!a || !b) throw new Error("Cannot read properties of null (reading 'FireTouchInterest') — part is nil");
-          pushLog("STEP", `firetouchinterest(state=${state}) 実行`);
+          pushLog("l-step", "STEP", `firetouchinterest(state=${state}) 実行`);
         },
         firesignal: (sig) => {
           if (!sig) throw new Error("Cannot read properties of null (reading 'FireSignal') — signal is nil");
-          pushLog("STEP", "firesignal() 実行");
+          pushLog("l-step", "STEP", `firesignal(${sig?.Name || "Signal"}) 実行`);
+        },
+        replicatesignal: (sig) => {
+          if (!sig) throw new Error("Cannot read properties of null (reading 'ReplicateSignal') — signal is nil");
+          pushLog("l-step", "STEP", `replicatesignal(${sig?.Name || "Signal"}) 実行`);
         },
         getconnections: (sig) => {
-          pushLog("STEP", "getconnections() 呼び出し -> []");
-          return [];
+          pushLog("l-step", "STEP", `getconnections(${sig?.Name || "Signal"}) 呼び出し`);
+          return [{
+            Function: () => {},
+            Enabled: true,
+            State: true,
+            Fire: () => pushLog("l-step", "STEP", "Connection:Fire() 実行"),
+            Disable: () => pushLog("l-step", "STEP", "Connection:Disable() 実行"),
+            Enable: () => pushLog("l-step", "STEP", "Connection:Enable() 実行"),
+            Disconnect: () => pushLog("l-step", "STEP", "Connection:Disconnect() 実行")
+          }];
         },
         hookmetamethod: (obj, m, fn) => {
-          pushLog("STEP", `hookmetamethod(${m}) 登録`);
+          pushLog("l-step", "STEP", `hookmetamethod(${m}) 登録`);
           const mt = getOrCreateMeta(obj);
           mt[m] = fn;
           return fn;
         },
         hookfunction: (fn, replacement) => {
-          pushLog("STEP", "hookfunction() 登録");
+          pushLog("l-step", "STEP", "hookfunction() 登録");
           return replacement || fn;
         },
         getnamecallmethod: () => "FireServer",
-
         gethui: () => {
-          pushLog("STEP", "gethui() 呼び出し -> HiddenUI");
+          pushLog("l-step", "STEP", "gethui() 呼び出し -> HiddenUI");
           return playerGui;
         },
+        protectgui: (g) => pushLog("l-step", "STEP", `protectgui(${g?.Name || "Gui"}) 適用`),
+        unprotectgui: (g) => pushLog("l-step", "STEP", `unprotectgui(${g?.Name || "Gui"}) 解除`),
+        gethiddenproperty: (inst, prop) => {
+          if (!inst) throw new Error("Cannot read properties of null (reading 'gethiddenproperty') — instance is nil");
+          const map = hiddenProps.get(inst);
+          return map ? map.get(prop) : null;
+        },
+        sethiddenproperty: (inst, prop, val) => {
+          if (!inst) throw new Error("Cannot read properties of null (reading 'sethiddenproperty') — instance is nil");
+          if (!hiddenProps.has(inst)) hiddenProps.set(inst, new Map());
+          hiddenProps.get(inst).set(prop, val);
+          pushLog("l-step", "STEP", `sethiddenproperty(${prop}) 設定`);
+          return true;
+        },
+        isnetworkowner: (part) => {
+          if (!part) throw new Error("Cannot read properties of null (reading 'isnetworkowner') — part is nil");
+          return true;
+        },
         cloneref: (inst) => {
-          pushLog("STEP", `cloneref(${inst?.Name || "Instance"})`);
+          pushLog("l-step", "STEP", `cloneref(${inst?.Name || "Instance"})`);
           return inst;
         },
         getnilinstances: () => [],
@@ -650,53 +838,57 @@ print(root.Position)`;
         islclosure: (fn) => typeof fn === "function",
         newcclosure: (fn) => fn,
         clonefunction: (fn) => fn,
-        queue_on_teleport: (codeStr) => pushLog("STEP", "queue_on_teleport() 登録"),
-        request: (opts) => { pushLog("WARN", `request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
-        http_request: (opts) => { pushLog("WARN", `http_request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
-
+        queue_on_teleport: (codeStr) => pushLog("l-step", "STEP", "queue_on_teleport() 登録"),
+        request: (opts) => { pushLog("l-warn", "WARN", `request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
+        http_request: (opts) => { pushLog("l-warn", "WARN", `http_request(${opts?.Url || "url"}) 呼び出し`); return { StatusCode: 200, Body: "{}" }; },
         writefile: (path, content) => {
           virtualFiles.set(String(path), String(content));
-          pushLog("STEP", `writefile("${path}") 保存`);
+          pushLog("l-step", "STEP", `writefile("${path}") 保存`);
         },
         readfile: (path) => {
           if (!virtualFiles.has(String(path))) {
             throw new Error(`Cannot read properties of null (reading 'readfile') — file not found: ${path}`);
           }
-          pushLog("STEP", `readfile("${path}") 読込`);
+          pushLog("l-step", "STEP", `readfile("${path}") 読込`);
           return virtualFiles.get(String(path));
         },
         appendfile: (path, content) => {
           const prev = virtualFiles.get(String(path)) || "";
           virtualFiles.set(String(path), prev + String(content));
-          pushLog("STEP", `appendfile("${path}") 追記`);
+          pushLog("l-step", "STEP", `appendfile("${path}") 追記`);
         },
         isfile: (path) => virtualFiles.has(String(path)),
         isfolder: (path) => virtualFolders.has(String(path)),
         delfile: (path) => {
           virtualFiles.delete(String(path));
-          pushLog("STEP", `delfile("${path}") 削除`);
+          pushLog("l-step", "STEP", `delfile("${path}") 削除`);
         },
         makefolder: (path) => {
           virtualFolders.add(String(path));
-          pushLog("STEP", `makefolder("${path}") 作成`);
+          pushLog("l-step", "STEP", `makefolder("${path}") 作成`);
         },
         listfiles: (folder) => [...virtualFiles.keys()]
       };
 
       const sandboxPrint = (...args) => {
-        pushLog("PRINT", args.map(a => (typeof a === "object" ? JSON.stringify(a) : String(a))).join(" "));
+        pushLog("l-ok", "PRINT", args.map(a => (typeof a === "object" ? JSON.stringify(a) : String(a))).join(" ").slice(0, 220));
       };
 
       try {
         const jsBody = transpileLuauToJs(rawCode);
         const fn = new Function(
-          "game", "workspace", "print", "warn", "task", "Instance", "Vector3", "CFrame", "Color3", "UDim2", "UDim",
+          "game", "workspace", "script", "print", "warn", "type", "typeof", "task",
+          "Instance", "Drawing", "Vector3", "CFrame", "Color3", "UDim2", "UDim",
           "table", "math", "os", "tick", "__len", "__iterPairs",
-          "getgenv", "getrenv", "identifyexecutor", "getexecutorname", "setclipboard", "toclipboard",
+          "getgenv", "getrenv", "getsenv", "identifyexecutor", "getexecutorname", "setclipboard", "toclipboard",
+          "cleardrawcache", "getscriptclosure", "getscripthash", "getscriptbytecode",
+          "getrunningscripts", "getloadedmodules", "getreg",
           "getrawmetatable", "setrawmetatable", "setreadonly", "isreadonly",
-          "fireclickdetector", "fireproximityprompt", "firetouchinterest", "firesignal", "getconnections",
+          "fireclickdetector", "fireproximityprompt", "fireprompt", "firetouchinterest",
+          "firesignal", "replicatesignal", "getconnections",
           "hookmetamethod", "hookfunction", "getnamecallmethod",
-          "gethui", "cloneref", "getnilinstances", "getinstances", "getgc", "checkcaller",
+          "gethui", "protectgui", "unprotectgui", "gethiddenproperty", "sethiddenproperty", "isnetworkowner",
+          "cloneref", "getnilinstances", "getinstances", "getgc", "checkcaller",
           "islclosure", "newcclosure", "clonefunction", "queue_on_teleport", "request", "http_request",
           "writefile", "readfile", "appendfile", "isfile", "isfolder", "delfile", "makefolder", "listfiles",
           `"use strict";\n${jsBody}`
@@ -705,8 +897,11 @@ print(root.Position)`;
         fn(
           gameMock,
           workspaceMock,
+          scriptMock,
           sandboxPrint,
-          (...a) => pushLog("WARN", a.join(" ")),
+          (...a) => pushLog("l-warn", "WARN", a.join(" ").slice(0, 220)),
+          __type,
+          __type,
           { wait: () => {}, spawn: (f) => f?.(), defer: (f) => f?.() },
           function(cls, parent) {
             const obj = {
@@ -719,22 +914,28 @@ print(root.Position)`;
               FindFirstChild: () => null,
               WaitForChild: () => null
             };
-            pushLog("STEP", `Instance.new("${cls}") 生成`);
+            pushLog("l-step", "STEP", `Instance.new("${cls}") 生成`);
             return obj;
           },
+          drawingLib,
           function(x=0,y=0,z=0) { return { X:x, Y:y, Z:z, Magnitude: Math.hypot(x,y,z) }; },
           { Position: { X:0, Y:0, Z:0 }, new: (x=0,y=0,z=0) => ({ Position: { X:x, Y:y, Z:z } }) },
           { fromRGB: (r,g,b) => ({ r,g,b }), fromHex: (h) => ({ hex: h }) },
           { new: (xs,xo,ys,yo) => ({ xs,xo,ys,yo }) },
           { new: (s,o) => ({ s,o }) },
           tableLib, mathLib, osLib, () => performance.now() / 1000, __len, __iterPairs,
-          execGlobals.getgenv, execGlobals.getrenv, execGlobals.identifyexecutor, execGlobals.getexecutorname,
+          execGlobals.getgenv, execGlobals.getrenv, execGlobals.getsenv,
+          execGlobals.identifyexecutor, execGlobals.getexecutorname,
           execGlobals.setclipboard, execGlobals.toclipboard,
+          execGlobals.cleardrawcache, execGlobals.getscriptclosure, execGlobals.getscripthash, execGlobals.getscriptbytecode,
+          execGlobals.getrunningscripts, execGlobals.getloadedmodules, execGlobals.getreg,
           execGlobals.getrawmetatable, execGlobals.setrawmetatable, execGlobals.setreadonly, execGlobals.isreadonly,
-          execGlobals.fireclickdetector, execGlobals.fireproximityprompt, execGlobals.firetouchinterest,
-          execGlobals.firesignal, execGlobals.getconnections,
+          execGlobals.fireclickdetector, execGlobals.fireproximityprompt, execGlobals.fireprompt, execGlobals.firetouchinterest,
+          execGlobals.firesignal, execGlobals.replicatesignal, execGlobals.getconnections,
           execGlobals.hookmetamethod, execGlobals.hookfunction, execGlobals.getnamecallmethod,
-          execGlobals.gethui, execGlobals.cloneref, execGlobals.getnilinstances, execGlobals.getinstances,
+          execGlobals.gethui, execGlobals.protectgui, execGlobals.unprotectgui,
+          execGlobals.gethiddenproperty, execGlobals.sethiddenproperty, execGlobals.isnetworkowner,
+          execGlobals.cloneref, execGlobals.getnilinstances, execGlobals.getinstances,
           execGlobals.getgc, execGlobals.checkcaller, execGlobals.islclosure, execGlobals.newcclosure,
           execGlobals.clonefunction, execGlobals.queue_on_teleport, execGlobals.request, execGlobals.http_request,
           execGlobals.writefile, execGlobals.readfile, execGlobals.appendfile, execGlobals.isfile,
@@ -744,7 +945,7 @@ print(root.Position)`;
         badge.className = "badge ok";
         badge.textContent = "正常終了（詰まりなし）";
         stopInfo.textContent = "停止位置: 最後まで完走";
-        pushLog("DONE", "エラーなしで最後まで実行されました。");
+        pushLog("l-ok", "DONE", `エラーなしで最後まで実行されました（総ログ${totalLogCount}件）。`);
       } catch (e) {
         const msg = e && e.message ? e.message : String(e);
         const loc = guessLineNumber(rawCode, msg);
@@ -762,9 +963,11 @@ print(root.Position)`;
           : `エラー内容: ${msg}`;
         document.getElementById("errHint").textContent = makeHint(msg);
 
-        pushLog("ERROR", `${loc ? `[約${loc.line}行目] ` : ""}${msg}`);
+        pushLog("l-err", "ERROR", `${loc ? `[約${loc.line}行目] ` : ""}${msg}`);
       }
     }
+
+    updateCounter();
   </script>
 </body>
 </html>
